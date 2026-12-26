@@ -4,100 +4,124 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงวิดีโอ</title>
-<meta name="build" content="20261226193959">
-<meta name="theme-color" content="#8fd0f0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1f3550" media="(prefers-color-scheme: dark)">
+<meta name="build" content="20261226202549">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงวิดีโอ">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&family=Kanit:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#16181a);--ink:light-dark(#17191b,#f1f0ec);--soft:light-dark(#54595e,#b3b6b8);--line:light-dark(#d9dbdc,#3a3e41);--panel:light-dark(#f1f2f2,#212426);
---sky:light-dark(#8fd0f0,#1f3550);--sky2:light-dark(#d9f0fa,#5b6f86);--hill:light-dark(#6fa56b,#22392f);--hill2:light-dark(#548a58,#1a2d26);--road:light-dark(#5b6064,#2c3033);--mark:light-dark(#ffffff,#d9d7cf);
---dash:#202326;--dashink:#f6f5f1;--red:light-dark(#d3211d,#ff6257);--redbtn:#d3211d}
+--bg:light-dark(#ffffff,#131315);--ink:light-dark(#16161a,#f3f2ef);--soft:light-dark(#5c5b60,#b1b0b5);--line:light-dark(#dcdad6,#3b3b41);--panel:light-dark(#f3f2ef,#222226);
+--blue:#2743e3;--blueink:light-dark(#2743e3,#93a4ff);--bad:light-dark(#b8261b,#ff8d80);
+--sky1:light-dark(#ffb48f,#2a2350);--sky2:light-dark(#ffe6cf,#c96a63);--sun:light-dark(#fff6dc,#ffd9a8);--sea1:light-dark(#3f63ee,#1c2a78);--sea2:light-dark(#2743e3,#131d58);--isle:light-dark(#8a4a62,#1a1636);--sail:light-dark(#ffffff,#f3e9e1);--hull:light-dark(#e5533a,#e5533a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 [hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:Kanit,"IBM Plex Sans Thai",system-ui,sans-serif;font-weight:600;margin:0;text-wrap:balance}
-h1{font-size:clamp(32px,6vw,52px);line-height:1.15}h2{font-size:26px;line-height:1.3}
-p{margin:0}
-.in{max-width:1080px;margin:0 auto;padding-inline:max(16px,4vw)}
-.scene{position:relative;background:var(--sky);color:light-dark(#0f2733,#f4f7f9)}
-.scene svg{position:absolute;inset:0;width:100%;height:100%}
-.scene .in{position:relative;padding-top:clamp(28px,5vw,52px);min-height:clamp(230px,38vw,430px)}
-.dash{position:relative;background:var(--dash);color:var(--dashink);padding-block:22px 26px}
-.dash .in{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
-.mode{border:0;margin:0;padding:0;display:flex;border-radius:8px;background:#3a3f43}.mode legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.mode label{cursor:pointer}.mode input{position:absolute;opacity:0}.mode span{display:block;padding:12px 18px;border-radius:8px;font-weight:600;min-height:48px}.mode input:checked+span{background:#f6f5f1;color:#17191b}.mode input:focus-visible+span{outline:3px solid #2f8fce;outline-offset:3px}
-input[type=number]{font:600 18px "IBM Plex Sans Thai",system-ui,sans-serif;width:92px;min-height:46px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.cap{font-weight:600}
-.drag .dash{background:#3a3f43}
-button{font:600 16px/1.3 "IBM Plex Sans Thai",system-ui,sans-serif;min-height:46px;padding:10px 20px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:inherit;cursor:pointer}
-button.go{background:var(--redbtn);border-color:var(--redbtn);color:#fff}
-#pick{font-size:19px;min-height:58px;padding-inline:30px}
-button:hover{filter:brightness(1.12)}button:disabled{opacity:.55;cursor:default;filter:none}
-:focus-visible{outline:3px solid #2f8fce;outline-offset:3px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Anuphan,"IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+h1,p,ol{margin:0;padding:0}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(18px,3vw)}
+button,input{font:600 16px/1.2 Anuphan,"IBM Plex Sans Thai",system-ui,sans-serif;color:inherit}
+button{min-height:46px;padding:8px 16px;border-radius:12px;border:0;background:var(--panel);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.main{background:var(--blue);color:#fff;font-size:18px;min-height:56px;width:100%;border-radius:14px}
+button:disabled{opacity:.5;cursor:default}
+@media(hover:hover){button:not(:disabled):hover{filter:brightness(1.08)}}
+:focus-visible{outline:3px solid var(--blueink);outline-offset:3px}
+.quiet{color:var(--soft);font-size:15px}.bad{color:var(--bad);font-weight:600}
 
-#jobs{display:grid;gap:36px;padding-block:36px 8px}#jobs:empty{display:none}
-.job{border-top:3px solid var(--ink);padding-top:14px}
-.top{display:flex;gap:12px;align-items:baseline;justify-content:space-between}
-.name{font-weight:600;overflow-wrap:anywhere}
-.top button{flex:none;min-height:44px;padding:6px 12px;border-color:var(--line);font-size:15px}
-.bar{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;width:0;background:var(--red)}
-.out{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:14px}
-.out+.out{border-top:1px solid var(--line);padding-top:18px}
-video,.out>div>canvas{width:100%;max-height:62vh;background:#000;border-radius:6px;display:block;aspect-ratio:16/9;object-fit:contain}
-.facts{font-size:15px;color:var(--soft)}.info>*+*{margin-top:12px}
-.good{font-weight:600}
-.act{display:flex;flex-wrap:wrap;gap:10px}
-.pv{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px 20px;padding:12px 0;border-top:1px solid var(--line)}.pv.one{grid-template-columns:minmax(0,1fr)}
-.pv canvas{display:block;max-width:100%;max-height:52vh;background:#000}.pv p{font-size:15px;color:var(--soft);margin-bottom:6px}.still{position:relative;width:fit-content;max-width:100%}
-.veil{position:absolute;inset:0;overflow:hidden;pointer-events:none}.veil i{position:absolute;box-shadow:0 0 0 9999px #000a}
-.crop{position:absolute;border:2px solid #fff;outline:1px solid #17191b;cursor:move;touch-action:none}
-.crop b{position:absolute;width:44px;height:44px;touch-action:none}.crop b::after{content:"";position:absolute;inset:14px;background:#fff;border:2px solid #17191b;border-radius:3px}
-.crop b:nth-child(1){left:-22px;top:-22px;cursor:nwse-resize}.crop b:nth-child(2){right:-22px;top:-22px;cursor:nesw-resize}.crop b:nth-child(3){left:-22px;bottom:-22px;cursor:nesw-resize}.crop b:nth-child(4){right:-22px;bottom:-22px;cursor:nwse-resize}
-.seek{grid-column:1/-1}
-.tools{grid-column:1/-1;background:var(--panel);border-radius:8px;padding:6px 18px 18px}.tools:not([open]){padding-bottom:6px}.tools summary{font-weight:600;font-size:17px;min-height:44px;padding:9px 0;cursor:pointer}
-.tool{border-top:1px solid var(--line);padding:12px 0}.tool>label{font-weight:600;display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.tool input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--redbtn)}
-.time{display:grid;grid-template-columns:2.6em 44px minmax(0,1fr) 44px 5.2em;gap:8px;align-items:center;font-size:15px}.time button,.ratio button{min-height:44px;padding:4px 10px;border-color:var(--line);font-size:15px}.time button{padding:0;font-size:20px}.time input{width:100%;height:44px;accent-color:var(--redbtn)}.time output{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
-.ratio{display:flex;flex-wrap:wrap;gap:8px}.ratio [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.make{border-top:1px solid var(--line);padding-top:14px}.make>*+*{margin-top:10px}
-.say{font-size:15px}.bad{color:var(--red);font-weight:600}
-main{padding-bottom:48px}
-@media(max-width:760px){.mode{width:100%}.mode label{flex:1;text-align:center}.tools{padding-inline:14px}.pv{grid-template-columns:minmax(0,1fr)}.pv canvas{max-height:40vh}.time{grid-template-columns:2.4em 44px minmax(0,1fr) 44px 4.4em;gap:5px}.out{grid-template-columns:minmax(0,1fr)}#pick{width:100%}.act button{flex:1 1 auto}}
+/* first screen */
+#start{min-height:100svh;display:grid;align-content:center;justify-items:center;gap:clamp(20px,3.4vh,34px);padding-block:28px 40px}
+#start h1{font-size:clamp(34px,7vw,52px);line-height:1.12;font-weight:700;text-align:center;text-wrap:balance}
+#start .main{width:min(100%,420px)}
+.art{display:block;width:min(calc(100% + 2*max(18px,3vw)),calc(58svh*1.2));margin-inline:calc(-1*max(18px,3vw));padding:0;background:none;border-radius:0}.art svg{display:block;width:100%;height:auto}
+@media(min-width:620px){.art{overflow:hidden;border-radius:16px}}
+.over::after{content:"";position:fixed;inset:10px;border:4px dashed var(--blueink);border-radius:20px;pointer-events:none;z-index:8}
+
+/* work screen */
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:8px 2px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px}.brand svg{width:32px;height:32px;flex:none}
+#clips{display:flex;gap:10px;overflow-x:auto;padding:4px;margin:0 -4px 8px;list-style:none;scrollbar-width:none}
+#clips li{flex:none}.tile{display:block;position:relative;width:86px;height:58px;padding:0;overflow:hidden;border-radius:10px;background:var(--panel);font-size:14px}
+.tile canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tile span{position:absolute;inset:auto 0 0 0;padding:3px 6px;font-size:13px;text-align:end;color:#fff;background:#0009}.tile span:empty{display:none}
+.tile[aria-current=true]{outline:3px solid var(--blueink);outline-offset:1px}
+.name{display:flex;align-items:center;gap:10px;min-height:44px}.name b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x{flex:none;width:44px;min-height:44px;padding:0;background:none;display:grid;place-items:center}.x svg{width:20px;height:20px}
+.clip{display:grid;gap:12px;padding-bottom:36px}
+.stage{position:relative;margin-inline:auto;width:min(100%,calc(var(--tall)*var(--r)));aspect-ratio:var(--r);--tall:44svh}
+.stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;display:block}
+.stage video{object-fit:contain;opacity:0;pointer-events:none}.stage.play video,.stage.live video,.stage.fin video{opacity:1}.stage.fin video{pointer-events:auto}
+.bar2{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center}.bar2.still{grid-template-columns:minmax(0,1fr)}.playbtn{height:60px;padding:0;display:grid;place-items:center}.playbtn svg{width:26px;height:26px}.playbtn .no,.playing .playbtn .go{display:none}.playing .playbtn .no{display:inline}
+.wait{aspect-ratio:16/9;max-height:44svh;width:100%;border-radius:12px;background:var(--panel);display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center}.wait .track{width:min(60vw,320px)}
+.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--blueink)}
+.veil{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:10px}.veil i{position:absolute;box-shadow:0 0 0 9999px #000a}
+.crop{position:absolute;box-shadow:0 0 0 2px #fff,0 0 0 3px #0008;cursor:move;touch-action:none}
+.crop b{position:absolute;width:44px;height:44px;touch-action:none}.crop b::after{content:"";position:absolute;width:22px;height:22px;border:5px solid #fff;filter:drop-shadow(0 0 1px #000)}
+.crop b:nth-child(1){left:-8px;top:-8px;cursor:nwse-resize}.crop b:nth-child(1)::after{left:6px;top:6px;border-width:5px 0 0 5px}
+.crop b:nth-child(2){right:-8px;top:-8px;cursor:nesw-resize}.crop b:nth-child(2)::after{right:6px;top:6px;border-width:5px 5px 0 0}
+.crop b:nth-child(3){left:-8px;bottom:-8px;cursor:nesw-resize}.crop b:nth-child(3)::after{left:6px;bottom:6px;border-width:0 0 5px 5px}
+.crop b:nth-child(4){right:-8px;bottom:-8px;cursor:nwse-resize}.crop b:nth-child(4)::after{right:6px;bottom:6px;border-width:0 5px 5px 0}
+
+.strip{position:relative;height:60px;touch-action:pan-y;cursor:pointer;-webkit-user-select:none;user-select:none}
+.film{position:absolute;inset:4px 20px;overflow:hidden;background:var(--panel)}.film canvas{width:100%;height:100%;display:block}
+.film i{position:absolute;top:0;bottom:0;background:light-dark(#ffffffc4,#131315c4)}.film i:first-of-type{left:0}.film i:last-of-type{right:0}
+.keep{position:absolute;top:0;bottom:0;border-block:4px solid var(--blue);pointer-events:none}
+.grip{position:absolute;top:0;bottom:0;width:20px;background:var(--blue);cursor:ew-resize}.grip::after{content:"";position:absolute;left:8.5px;top:20px;bottom:20px;width:3px;border-radius:2px;background:#fff}
+.grip.a{border-radius:9px 0 0 9px}.grip.b{border-radius:0 9px 9px 0}
+.head2{position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1.5px var(--bg);pointer-events:none}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;background:var(--panel);border-radius:12px;text-align:center}.step button{padding:0;font-size:22px;background:none}
+.step span{line-height:1.15;font-size:13px;color:var(--soft)}.step output{display:block;font-weight:600;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.row>p{font-weight:600;margin-bottom:6px}
+.seg{display:flex;gap:3px;padding:3px;border-radius:14px;background:var(--panel)}
+.seg>*{flex:1 1 auto;min-height:44px;padding:4px 6px;border-radius:11px;background:none;white-space:nowrap;font-size:15px}
+.seg [aria-pressed=true],.seg label.on{background:light-dark(#fff,#4a4a52);box-shadow:0 0 0 1.5px var(--blueink)}
+.seg label{display:flex;align-items:center;justify-content:center;gap:4px;font-weight:600;cursor:text}.seg input{width:3.1em;min-height:36px;border:0;border-radius:7px;background:light-dark(#fff,#131315);text-align:center;padding:2px;font-size:16px;-moz-appearance:textfield;appearance:textfield}.seg input::-webkit-inner-spin-button{display:none}
+.seg label.on input{background:none}
+.tick{display:flex;align-items:center;gap:10px;min-height:46px;font-weight:600;cursor:pointer}.tick input{width:22px;height:22px;margin:0;accent-color:var(--blue)}
+.link{background:none;color:var(--blueink);padding:4px 0;min-height:44px}.rowtop{display:flex;justify-content:space-between;align-items:center}.rowtop p{font-weight:600}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.figs dt{font-size:13px;color:var(--soft)}.figs dd{margin:0;font-weight:700;font-size:clamp(17px,4.6vw,21px);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.figs small{display:block;font-weight:400;font-size:13px;line-height:1.4;color:var(--soft);min-height:1.4em}
+.does{display:grid;gap:10px}.does .say{font-size:15px;text-align:center}.does .say:empty{display:none}
+.going{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px}.going p{font-weight:600;font-size:15px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.busy .tools{opacity:.45;pointer-events:none}
+.tools,.side{display:grid;gap:14px}
+@media(min-width:900px){
+.clip{grid-template-columns:minmax(0,1fr) 372px;gap:14px 36px;align-items:start}.name,.note{grid-column:1/-1}.stage{--tall:calc(100svh - 300px)}.wait{aspect-ratio:auto;height:min(420px,52svh);max-height:none;grid-column:1/-1}.left{display:grid;gap:18px}.side{gap:22px}
+.has2 .stage{--tall:calc(100svh - 376px)}
+}
+@media(max-width:899px){.left{display:grid;gap:14px}}
+@media(max-width:370px){.seg>*{padding-inline:3px;font-size:14px}}
+@media(max-height:720px) and (max-width:899px){.stage,.wait{--tall:36svh}}
 </style>
 </head>
 <body>
-<header id="drop">
-  <div class="scene">
-    <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <rect y="300" width="1200" height="160" fill="var(--sky2)"/>
-      <path d="M0 420Q170 330 340 392T700 372T1010 384T1200 350V470H0Z" fill="var(--hill)"/>
-      <path d="M0 446Q240 396 470 432T860 424T1200 418V480H0Z" fill="var(--hill2)"/>
-      <path d="M560 436H640L1200 600H0Z" fill="var(--road)"/><path d="M0 446L556 436L0 598Z" fill="var(--hill2)"/><path d="M1200 446L644 436L1200 598Z" fill="var(--hill2)"/>
-      <path d="M556 436L0 598V600H26L562 436ZM644 436L1200 598V600H1174L638 436Z" fill="var(--mark)"/>
-      <path d="M599 446h2l1 10h-4ZM597 468h6l2 18h-10ZM593 502h14l5 34h-24ZM584 556h32l7 44h-46Z" fill="var(--mark)"/>
-      <g transform="translate(690 452)"><ellipse cx="62" cy="77" rx="70" ry="8" fill="#0005"/><rect x="4" y="58" width="22" height="19" rx="4" fill="#16181a"/><rect x="98" y="58" width="22" height="19" rx="4" fill="#16181a"/>
-        <path d="M20 28L32 4Q34 0 40 0H84Q90 0 92 4L104 28Q124 30 124 42V62Q124 67 118 67H6Q0 67 0 62V42Q0 30 20 28Z" fill="#f4f3ee"/><path d="M0 48H124V62Q124 67 118 67H6Q0 67 0 62Z" fill="#cfd1cf"/>
-        <path d="M29 27L38 8H86L95 27Z" fill="#33424c"/><path d="M70 8H86L95 27H62Z" fill="#4b5d69"/><rect x="4" y="36" width="22" height="10" rx="3" fill="#d3211d"/><rect x="98" y="36" width="22" height="10" rx="3" fill="#d3211d"/><rect x="42" y="42" width="40" height="13" rx="2" fill="#fff" stroke="#8b8f91"/></g>
-    </svg>
-    <div class="in">
-      <h1>แปลงวิดีโอเป็น MP4</h1>
-    </div>
-  </div>
-  <div class="dash"><div class="in">
-    <fieldset class="mode"><legend>ต้องการทำอะไร</legend>
-      <label><input type="radio" name="mode" id="m-convert" value="convert" checked><span>แปลงเป็น MP4</span></label>
-      <label><input type="radio" name="mode" id="m-shrink" value="shrink"><span>ลดขนาด</span></label>
-    </fieldset>
-    <label class="cap" id="capbox" hidden>ไม่เกิน <input type="number" id="cap" min="1" max="4000" step="1" value="60" inputmode="numeric"> MB</label>
-    <button class="go" id="pick" type="button">เลือกคลิป</button>
-    <input type="file" id="file" multiple hidden>
-  </div></div>
-</header>
-<main class="in">
-  <section id="jobs" aria-live="polite"></section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sky1)"/><stop offset="1" stop-color="var(--sky2)"/></linearGradient>
+  <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sea1)"/><stop offset="1" stop-color="var(--sea2)"/></linearGradient>
+  <symbol id="back" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><rect width="640" height="222" fill="url(#sky)"/><circle cx="452" cy="176" r="62" fill="var(--sun)"/><path d="M0 222V184Q46 150 92 168T190 190Q230 196 268 222Z" fill="var(--isle)"/><rect y="222" width="640" height="138" fill="url(#sea)"/><path d="M392 236H512M410 254H494M424 274H480M438 294H466" stroke="var(--sun)" stroke-width="6" stroke-linecap="round"/><path d="M0 316Q80 296 160 316T320 316T480 316T640 316V360H0Z" fill="var(--sea2)"/></symbol>
+  <symbol id="boat" viewBox="0 0 120 150" overflow="visible"><path d="M58 4Q104 60 100 112H58Z" fill="var(--sail)"/><path d="M52 22Q20 74 14 112H52Z" fill="var(--sail)" opacity=".82"/><path d="M55 0V120" stroke="var(--isle)" stroke-width="4"/><path d="M4 120H114Q106 146 84 146H30Q12 146 4 120Z" fill="var(--hull)"/></symbol>
+</defs></svg>
+
+<section id="start" class="in">
+  <h1>แปลงวิดีโอเป็น MP4</h1>
+  <button class="art" id="art" type="button" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 680 560">
+    <svg width="680" height="440" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><use href="#back" width="640" height="360"/></svg><rect width="680" height="440" fill="#0b0b1485"/>
+    <svg x="112" y="48" width="484" height="344" viewBox="112 48 484 344"><svg width="680" height="440" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><use href="#back" width="640" height="360"/></svg></svg><use href="#boat" x="222" y="112" width="172" height="215"/>
+    <g fill="none" stroke="#fff" stroke-width="3"><rect x="112" y="48" width="484" height="344"/><path stroke-width="12" d="M112 94V48H158M550 48H596V94M596 346V392H550M158 392H112V346"/></g>
+    <g id="cells"></g>
+    <path d="M126 464H554V473H126ZM126 547H554V556H126Z" fill="var(--blue)"/><path d="M126 464V556H114A14 14 0 0 1 100 542V478A14 14 0 0 1 114 464Z" fill="var(--blue)"/><path d="M554 464V556H566A14 14 0 0 0 580 542V478A14 14 0 0 0 566 464Z" fill="var(--blue)"/><path d="M113 495V525M567 495V525" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  </svg></button>
+  <button class="main" id="pick" type="button">เลือกวิดีโอ</button>
+</section>
+
+<main id="work" class="in" hidden>
+  <header class="head"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2743e3"/><path d="M14 25V14H25M39 14H50V25M50 39V50H39M25 50H14V39" fill="none" stroke="#fff" stroke-width="5"/><path d="M26 22.5V41.5L43 32Z" fill="#fff"/></svg>แปลงวิดีโอ</div><button id="more" type="button">เพิ่มวิดีโอ</button></header>
+  <ol id="clips" hidden></ol>
+  <div id="views"></div>
 </main>
+<input type="file" id="file" multiple hidden>
 <script>
 /* Clip engine, no library. The source File is only ever read.
    open()  looks at the bytes to tell what a file is and gives an MP4: H.264 and H.265 pictures are copied untouched, sound becomes AAC
@@ -1346,210 +1370,228 @@ const Engine = (() => {
 </script>
 <script>
 {
-  const $ = id => document.getElementById(id), jobs = $('jobs');
-  const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
-  const mb = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : n < 1e9 ? (n / 1e6).toFixed(1) + ' MB' : (n / 1e9).toFixed(2) + ' GB';
-  const time = s => { s = Math.round(s); return s < 60 ? s + ' วินาที' : Math.floor(s / 60) + ' นาที' + (s % 60 ? ' ' + s % 60 + ' วินาที' : ''); };
+  const $ = id => document.getElementById(id);
+  const h = (tag, props = {}, ...kids) => { const { aria = {}, ...p } = props, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute(k === 'role' ? k : 'aria-' + k, aria[k]); e.append(...kids.filter(k => k != null)); return e; };
+  const icon = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
+  const PLAY = '<path class="go" d="M7 4V20L20 12Z" fill="currentColor"/><path class="no" d="M6 4H10.5V20H6ZM13.5 4H18V20H13.5Z" fill="currentColor"/>', CROSS = '<path d="M5 5L19 19M19 5L5 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
+  $('cells').innerHTML = [0, 1, 2, 3, 4, 5].map(i => `<svg x="${i * 113.4}" y="471" width="114" height="78" viewBox="0 0 114 78"><use href="#back" width="114" height="78"/><use href="#boat" x="${8 + i * 14}" y="22" width="32" height="40"/></svg>`).join('') + '<path d="M0 471H106V549H0ZM574 471H680V549H574Z" fill="light-dark(#ffffffb8,#131315b8)"/>';
+
+  const mb = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : n < 1e7 ? (n / 1e6).toFixed(1) + ' MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(2) + ' GB';
+  const clock = s => { const t = Math.round(s * 10); return Math.floor(t / 600) + ':' + String(Math.floor(t / 10) % 60).padStart(2, '0') + '.' + t % 10; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const CODEC = { h264: 'H.264', h265: 'H.265', vp8: 'VP8', vp9: 'VP9', av1: 'AV1' };
 
   /* ---------- saving: Claude's own save dialog on claude.ai, the share sheet or a download elsewhere ---------- */
   const inClaude = !!window.claude?.use;
   let saver = null; const saverReady = inClaude ? window.claude.use('downloads').then(d => { saver = d; }, () => { }) : Promise.resolve();
-  const SAVE_ERR = {
-    declined: 'ยังไม่ได้บันทึก', rate_limited: 'รอสักครู่แล้วกดใหม่', too_large: 'ไฟล์ใหญ่เกินไป เปิดใน Chrome แทน', host_unavailable: 'บันทึกในแอปนี้ไม่ได้ เปิดในเบราว์เซอร์แทน'
-  };
-  async function save(blob, name, say, btn) {
+  const SAVE_ERR = { declined: 'ยังไม่ได้บันทึก', rate_limited: 'รอสักครู่แล้วกดใหม่', too_large: 'ไฟล์ใหญ่เกินไป เปิดใน Chrome แทน', host_unavailable: 'บันทึกในแอปนี้ไม่ได้ เปิดในเบราว์เซอร์แทน' };
+  // iPhone and iPad save through the share sheet, everything else has a normal download
+  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  async function save(list, say, btn) { // list: [{ blob, name }]
     btn.disabled = true; say.className = 'say'; say.textContent = '';
     try {
       if (inClaude) {
         if (!saver) { say.textContent = 'รอสักครู่'; await saverReady; }
         if (!saver) throw { code: 'unavailable' };
-        await saver.save({ filename: name, data: blob });
+        for (const f of list) await saver.save({ filename: f.name, data: f.blob });
       } else {
-        const f = new File([blob], name, { type: 'video/mp4' });
-        // iPhone and iPad save through the share sheet, everything else has a normal download
-        const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); let shared = false;
-        if (apple && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); shared = true; } catch (e) { if (e?.name === 'AbortError') throw e; }
-        if (!shared) { const u = URL.createObjectURL(f), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 600000); }
+        const files = list.map(f => new File([f.blob], f.name, { type: 'video/mp4' })); let shared = false;
+        if (apple && navigator.canShare?.({ files })) try { await navigator.share({ files }); shared = true; } catch (e) { if (e?.name === 'AbortError') throw e; }
+        if (!shared) for (const f of files) { const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 600000); if (files.length > 1) await new Promise(r => setTimeout(r, 500)); }
       }
-      say.textContent = 'ส่งไปบันทึกแล้ว';
-    } catch (e) {
-      say.className = 'say bad'; say.textContent = e?.name === 'AbortError' ? SAVE_ERR.declined : SAVE_ERR[e?.code] || 'บันทึกไม่ได้ เปิดในเบราว์เซอร์แทน';
-    }
-    btn.disabled = false;
+      say.textContent = 'ส่งไปบันทึกแล้ว'; return true;
+    } catch (e) { say.className = 'say bad'; say.textContent = e?.name === 'AbortError' ? SAVE_ERR.declined : SAVE_ERR[e?.code] || 'บันทึกไม่ได้ เปิดในเบราว์เซอร์แทน'; }
+    finally { btn.disabled = false; }
   }
 
   const PROBLEM = {
     empty: () => 'ไฟล์ว่างเปล่า', blank: () => 'ไฟล์นี้ไม่มีข้อมูลวิดีโอ', 'not-ts': () => 'ไม่ใช่ไฟล์วิดีโอที่รองรับ', old: i => 'ยังไม่รองรับไฟล์แบบ ' + i, broken: () => 'ไฟล์ไม่สมบูรณ์', 'no-decode': i => 'เครื่องนี้อ่านภาพแบบ ' + i + ' ไม่ได้', 'no-video': () => 'ไม่พบภาพในไฟล์นี้', scrambled: () => 'ไฟล์นี้ถูกล็อกไว้',
     'video-codec': i => 'ยังไม่รองรับภาพแบบ ' + i, memory: () => 'ไฟล์ใหญ่เกินที่เบราว์เซอร์นี้รับได้', space: () => 'พื้นที่ในเครื่องไม่พอ', transcode: () => 'สร้างไฟล์ไม่สำเร็จ',
-    'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'เพดานเล็กเกินไปสำหรับคลิปนี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
+    'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'ขนาดเล็กเกินไปสำหรับคลิปนี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
   };
   const explain = e => PROBLEM[e?.code]?.(e.info) || (e?.name === 'NotReadableError' || e?.name === 'NotFoundError' ? 'อ่านไฟล์ไม่ได้' : 'แปลงไม่สำเร็จ');
-
-  // only what is missing from the new file
-  function notes(n) {
+  function notes(n) { // only what is missing from the new file
     const o = []; if (n.badAudio.length) o.push('ยังไม่รองรับเสียง ' + n.badAudio.join(', ')); else if (n.silentTrack) o.push('อ่านเสียงไม่ได้');
-    if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด');
-    return o.join(' · ');
+    if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด'); return o.join(' · ');
   }
 
-  const clock = s => { const t = Math.round(s * 10); return Math.floor(t / 600) + ':' + String(Math.floor(t / 10) % 60).padStart(2, '0') + '.' + t % 10; };
-  const capValue = i => Math.max(1, Math.min(4000, +i.value || 60));
+  /* ---------- clips and which one is on screen ---------- */
+  const clips = []; let cur = null, count = 0, chain = Promise.resolve();
+  const inLine = job => { const p = chain.then(job); chain = p.catch(() => { }); return p; }; // heavy work runs one at a time
+  function show(c) {
+    if (cur && cur !== c) cur.pause?.(); cur = c; for (const k of clips) { k.el.hidden = k !== c; k.tile.setAttribute('aria-current', String(k === c)); }
+    $('start').hidden = clips.length > 0; $('work').hidden = !clips.length; $('clips').hidden = clips.length < 2; $('work').classList.toggle('has2', clips.length > 1); c?.redraw?.(); if (clips.length > 1) c.tile.scrollIntoView({ block: 'nearest', inline: 'nearest' }); all();
+  }
+  function drop(c) { c.gone = true; c.pause?.(); c.urls.forEach(u => URL.revokeObjectURL(u)); c.drops.forEach(f => f()); c.el.remove(); c.tile.parentNode?.remove(); const i = clips.indexOf(c); clips.splice(i, 1); show(clips[Math.min(i, clips.length - 1)] || null); }
+  const all = () => clips.forEach(c => c.group?.());
 
-  function result(job, o, name, how, save_ = true) {
-    const url = o.raw ? null : URL.createObjectURL(o.blob), say = h('p', { className: 'say' }), btn = h('button', { className: 'go', type: 'button', textContent: 'บันทึก MP4' });
-    if (url) job.urls.push(url); if (o.drop) job.drops.push(o.drop); btn.onclick = () => save(o.blob, name, say, btn);
-    const video = o.raw ? h('canvas') : h('video', { controls: true, preload: 'metadata', src: url }), size = Engine.shown(o); if (o.raw) Engine.still(o, 0, video, { fast: true }).catch(() => { }); else video.setAttribute('playsinline', ''); // a source this device may not play is shown as a still video.style.aspectRatio = size.w + '/' + size.h;
-    if (!o.raw && typeof VideoDecoder !== 'undefined') { const c = h('canvas'); Engine.still(o, 0, c, { fast: true }).then(x => { if (x) video.poster = c.toDataURL('image/jpeg', 0.8); }).catch(() => { }); } // phones show nothing until play is pressed
-    const cant = h('p', { className: 'say', hidden: true, textContent: 'เล่นตัวอย่างไม่ได้' }); video.onerror = () => { cant.hidden = false; }; video.onloadedmetadata = () => { if (!video.videoWidth) cant.hidden = false; };
-    const side = (o.rot || 0) % 180 ? [o.h, o.w] : [o.w, o.h];
-    const facts = [CODEC[o.codec], side[0] + '×' + side[1], time(o.seconds), o.audio ? null : 'ไม่มีเสียง', mb(o.blob.size)].filter(Boolean).join(' · ');
-    const info = h('div', { className: 'info' }, how ? h('p', { className: 'name', textContent: how }) : null, h('p', { className: 'facts', textContent: facts }), cant, save_ ? h('div', { className: 'act' }, btn) : null, say);
-    const row = h('div', { className: 'out' }, h('div', {}, video), info); job.el.append(row);
-    return { row, video, info };
+  function newClip(name, size) {
+    const c = { id: ++count, name, size, urls: [], drops: [], gone: false, mark: h('span') }; c.pic = h('canvas', { width: 172, height: 116 }); c.tile = h('button', { type: 'button', className: 'tile', aria: { label: name } }, c.pic, c.mark); c.tile.onclick = () => show(c);
+    c.x = h('button', { type: 'button', className: 'x', aria: { label: 'เอา ' + name + ' ออก' } }, icon(CROSS)); c.x.onclick = () => drop(c); c.title = h('b', { textContent: name });
+    c.el = h('article', { className: 'clip', hidden: true }, h('div', { className: 'name' }, c.title, c.x)); clips.push(c); $('views').append(c.el); $('clips').append(h('li', {}, c.tile)); return c;
+  }
+  function add(files) {
+    let first = null;
+    for (const file of files) {
+      const c = newClip(file.name, file.size), bar = h('i'), text = h('p', { className: 'quiet', textContent: mb(file.size) }), box = h('div', { className: 'wait' }, h('div', { className: 'track' }, bar), text); c.el.append(box); first ??= c;
+      inLine(async () => {
+        if (c.gone) return;
+        try {
+          const r = await Engine.open(file, { cancelled: () => c.gone, progress: p => { bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } });
+          if (c.gone) { r.outputs.forEach(o => o.drop?.()); return; }
+          for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', CODEC[o.codec]);
+          const base = file.name.replace(/\.(ts|m2ts|m2t|mts|mp4|m4v|mov|qt|mkv|webm|avi|divx|flv|f4v|3gp|3g2|trp|tp)$/i, '') || 'video', ready = r.kind === 'mp4' && /\.(mp4|m4v)$/i.test(file.name), many = r.outputs.length > 1, note = notes(r.notes);
+          box.remove(); c.mark.textContent = '';
+          r.outputs.forEach((o, i) => { // a file with two cameras becomes two clips
+            const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); if (note) k.el.append(h('p', { className: 'quiet note', textContent: note }));
+            editor(k, o, base + (many ? '_' + (i + 1) : ''), { same: ready, size: many ? o.blob.size : file.size });
+          }); show(cur && clips.includes(cur) ? cur : c);
+        } catch (e) { if (c.gone) return; console.error(e); box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); c.mark.textContent = '!'; c.failed = true; all(); }
+      });
+    }
+    if (first) { show(first); scrollTo(0, 0); }
   }
 
-  /* ---------- the crop frame over the still picture; box is kept as parts of the shown picture, 0 to 1 ---------- */
-  function cropper(stage, o, changed) {
-    const { w: W, h: H } = Engine.shown(o), box = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }; let ratio = 0;
-    const shade = h('i'), veil = h('div', { className: 'veil', hidden: true }, shade), frame = h('div', { className: 'crop', tabIndex: 0, hidden: true }, h('b'), h('b'), h('b'), h('b')); frame.setAttribute('role', 'group'); frame.setAttribute('aria-label', 'กรอบครอป ใช้ปุ่มลูกศรเลื่อน กด Shift ค้างเพื่อปรับขนาด'); stage.append(veil, frame);
-    const minW = Math.min(1, 64 / W), minH = Math.min(1, 64 / H), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /* ---------- the crop frame over the picture; box is kept as parts of the shown picture, 0 to 1 ---------- */
+  function cropper(stage, size, box, changed) {
+    const { w: W, h: H } = size; let ratio = 0;
+    const shade = h('i'), veil = h('div', { className: 'veil', hidden: true }, shade), frame = h('div', { className: 'crop', tabIndex: 0, hidden: true, aria: { role: 'group', label: 'กรอบครอป ใช้ปุ่มลูกศรเลื่อน กด Shift ค้างเพื่อปรับขนาด' } }, h('b'), h('b'), h('b'), h('b')); stage.append(veil, frame);
+    const least = () => { const a = stage.getBoundingClientRect(); return [Math.min(1, Math.max(64 / W, 60 / (a.width || 400))), Math.min(1, Math.max(64 / H, 60 / (a.height || 400)))]; };
     const draw = () => { for (const e of [shade, frame]) Object.assign(e.style, { left: box.x * 100 + '%', top: box.y * 100 + '%', width: box.w * 100 + '%', height: box.h * 100 + '%' }); changed(); };
     const sized = (w, ht, right, bottom) => { // the corner opposite to the one held stays put
-      const fx = right ? box.x : box.x + box.w, fy = bottom ? box.y : box.y + box.h, mw = right ? 1 - fx : fx, mh = bottom ? 1 - fy : fy; w = clamp(w, minW, mw); ht = clamp(ht, minH, mh);
+      const [minW, minH] = least(), fx = right ? box.x : box.x + box.w, fy = bottom ? box.y : box.y + box.h, mw = right ? 1 - fx : fx, mh = bottom ? 1 - fy : fy; w = clamp(w, Math.min(minW, mw), mw); ht = clamp(ht, Math.min(minH, mh), mh);
       if (ratio) { ht = w * W / H / ratio; if (ht > mh) { ht = mh; w = ht * H * ratio / W; } }
       Object.assign(box, { w, h: ht, x: right ? fx : fx - w, y: bottom ? fy : fy - ht });
     };
     frame.onpointerdown = e => {
-      if (stage.closest('.busy')) return; e.preventDefault(); frame.focus({ preventScroll: true }); const i = [...frame.children].indexOf(e.target), a = stage.getBoundingClientRect(), s = { ...box }, x0 = e.clientX, y0 = e.clientY; frame.setPointerCapture(e.pointerId);
+      e.preventDefault(); frame.focus({ preventScroll: true }); const i = [...frame.children].indexOf(e.target), a = stage.getBoundingClientRect(), s = { ...box }, x0 = e.clientX, y0 = e.clientY; frame.setPointerCapture(e.pointerId);
       frame.onpointermove = m => { const dx = (m.clientX - x0) / a.width, dy = (m.clientY - y0) / a.height; if (i < 0) { box.x = clamp(s.x + dx, 0, 1 - s.w); box.y = clamp(s.y + dy, 0, 1 - s.h); } else { Object.assign(box, s); sized(s.w + (i % 2 ? dx : -dx), s.h + (i > 1 ? dy : -dy), i % 2 === 1, i > 1); } draw(); };
       frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = null; };
     };
-    frame.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || stage.closest('.busy')) return; e.preventDefault(); if (e.shiftKey) sized(box.w + d[0] * 0.01, box.h + d[1] * 0.01, true, true); else { box.x = clamp(box.x + d[0] * 0.01, 0, 1 - box.w); box.y = clamp(box.y + d[1] * 0.01, 0, 1 - box.h); } draw(); };
-    return {
-      box, show(v) { veil.hidden = frame.hidden = !v; if (v) draw(); },
-      ratio(r) { ratio = r; if (r) { let w = 0.8, ht = w * W / H / r; if (ht > 0.8) { ht = 0.8; w = ht * H * r / W; } Object.assign(box, { w, h: ht, x: (1 - w) / 2, y: (1 - ht) / 2 }); } draw(); }
+    frame.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); if (e.shiftKey) sized(box.w + d[0] * 0.01, box.h + d[1] * 0.01, true, true); else { box.x = clamp(box.x + d[0] * 0.01, 0, 1 - box.w); box.y = clamp(box.y + d[1] * 0.01, 0, 1 - box.h); } draw(); };
+    return r => { // null: the whole picture, 0: any shape, otherwise width over height
+      veil.hidden = frame.hidden = r == null; stage.classList.toggle('cropping', r != null); if (r == null) return changed(); ratio = r;
+      if (r) { let w = 1, ht = W / H / r; if (ht > 1) { ht = 1; w = H * r / W; } Object.assign(box, { w, h: ht, x: (1 - w) / 2, y: (1 - ht) / 2 }); } draw();
     };
   }
 
-  /* ---------- cut, crop, shrink: one panel, one new file ---------- */
-  function tools(job, o, base, view, shrink, start = async () => { }) {
-    const id = 'c' + job.id + '-', S = { from: 0, to: o.seconds, at: 0, busy: false, stills: !!o.raw }, long = o.seconds;
-    const check = (key, text, on) => { const c = h('input', { type: 'checkbox', id: id + key, checked: !!on }); return [c, h('label', { htmlFor: id + key }, c, h('span', { textContent: text }))]; };
-    const [cutOn, cutLabel] = check('cut', 'ตัดช่วงเวลา'), [cropOn, cropLabel] = check('crop', 'ครอปภาพ'), [capOn, capLabel] = check('cap', 'ลดขนาด', shrink), [avcOn, avcLabel] = check('avc', 'แปลงเป็น H.264');
-    const cap = h('input', { type: 'number', id: id + 'mb', min: 1, max: 4000, step: 1, value: capValue($('cap')), inputMode: 'numeric' }), capRow = h('label', { className: 'say', htmlFor: id + 'mb', hidden: !shrink }, 'ไม่เกิน ', cap, ' MB');
-    const slide = (key, text, get, set) => {
-      const r = h('input', { type: 'range', id: id + key, min: 0, max: long, step: 0.1, value: get() }), out = h('output', { textContent: clock(get()) }); r.setAttribute('aria-label', text);
-      const put = v => { set(v); r.value = get(); out.textContent = clock(get()); look(get()); refresh(); }; r.oninput = () => put(+r.value);
-      const step = (t, d, l) => { const b = h('button', { type: 'button', textContent: t }); b.setAttribute('aria-label', l); b.onclick = () => put(get() + d); return b; };
-      return { put, el: h('div', { className: 'time' }, h('span', { textContent: text }), step('−', -0.5, text + ' ถอยครึ่งวินาที'), r, step('+', 0.5, text + ' เดินหน้าครึ่งวินาที'), out) };
+  /* ---------- one clip: picture, film strip, crop, file size, what comes out, one button ---------- */
+  function editor(c, o, base, src) {
+    const long = o.seconds, size = Engine.shown(o), box = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 }, S = { from: 0, to: long, at: 0, ratio: null, cap: 0, avc: false, stills: false }, id = 'c' + c.id + '-';
+    const url = URL.createObjectURL(o.blob); c.urls.push(url);
+    const pic = h('canvas'), video = h('video', { preload: 'metadata', src: url }), play = h('button', { type: 'button', className: 'playbtn', aria: { label: 'เล่น' } }, icon(PLAY)), stage = h('div', { className: 'stage' }, pic, video), under = h('div', { className: 'bar2' }); video.setAttribute('playsinline', ''); stage.style.setProperty('--r', size.w / size.h);
+    const mute = () => { play.hidden = true; under.classList.add('still'); }; video.onloadedmetadata = () => { if (!video.videoWidth) mute(); }; video.onerror = mute; // no play button for what this browser cannot play
+    const pause = c.pause = () => { if (!video.paused) video.pause(); };
+    video.onplaying = () => { stage.classList.add('play'); under.classList.add('playing'); play.setAttribute('aria-label', 'หยุด'); tick(); }; video.onpause = () => { stage.classList.remove('play'); under.classList.remove('playing'); play.setAttribute('aria-label', 'เล่น'); if (!c.gone && !stage.hidden) look(video.currentTime); };
+    const begin = () => { let t = S.at; if (t < S.from || t > S.to - 0.15) t = S.from; if (Math.abs(video.currentTime - t) > 0.02) video.currentTime = t; video.play().catch(e => { if (e.name === 'NotSupportedError') mute(); }); };
+    const flip = () => video.paused ? begin() : pause(); play.onclick = flip; stage.onclick = e => { if (!play.hidden && !e.target.closest('.crop')) flip(); };
+    function tick() { if (video.paused || c.gone) return; S.at = Math.min(video.currentTime, long); marks(); if (S.at >= S.to - 0.02) { S.at = S.from; video.pause(); video.currentTime = S.from; return; } requestAnimationFrame(tick); }
+
+    // film strip: the two blue ends set the range, a press anywhere else shows that moment
+    const film = h('canvas'), cutL = h('i'), cutR = h('i'), keep = h('div', { className: 'keep' }), needle = h('div', { className: 'head2' }), grip = (k, label) => h('div', { className: 'grip ' + k, tabIndex: 0, aria: { role: 'slider', label, valuemin: 0, valuemax: Math.round(long * 10) / 10 } }), GA = grip('a', 'เริ่ม'), GB = grip('b', 'จบ'), strip = h('div', { className: 'strip' }, h('div', { className: 'film' }, film, cutL, cutR), keep, GA, GB, needle);
+    under.append(play, strip); const EDGE = 20, part = t => t / long, place = t => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${part(t)})`, least = Math.min(0.5, long / 2);
+    const outA = h('output'), outB = h('output');
+    function marks() { GA.style.left = `calc(${place(S.from)} - ${EDGE}px)`; GB.style.left = place(S.to); keep.style.left = place(S.from); keep.style.right = `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${1 - part(S.to)})`; cutL.style.width = part(S.from) * 100 + '%'; cutR.style.width = (1 - part(S.to)) * 100 + '%'; needle.style.left = place(clamp(S.at, 0, long)); outA.textContent = clock(S.from); outB.textContent = clock(S.to); GA.setAttribute('aria-valuenow', S.from.toFixed(1)); GB.setAttribute('aria-valuenow', S.to.toFixed(1)); }
+    const setA = t => { S.from = clamp(t, 0, S.to - least); look(S.from); refresh(); }, setB = t => { S.to = clamp(t, S.from + least, long); look(S.to); refresh(); };
+    strip.onpointerdown = e => {
+      if (e.button) return; pause(); const r = strip.getBoundingClientRect(), wide = r.width - 2 * EDGE, px = e.clientX - r.left, a = EDGE + part(S.from) * wide, b = EDGE + part(S.to) * wide, da = Math.abs(px - (a - 8)), db = Math.abs(px - (b + 8)), near = Math.min(da, db) < 30 ? (da < db ? setA : setB) : null, off = near === setA ? a - px : near === setB ? b - px : 0, at = m => (m.clientX - r.left + off - EDGE) / wide * long, move = near || (t => look(clamp(t, 0, long)));
+      strip.setPointerCapture(e.pointerId); if (!near) move(at(e)); strip.onpointermove = m => move(at(m)); strip.onpointerup = strip.onpointercancel = () => { strip.onpointermove = null; };
     };
-    const A = slide('from', 'เริ่ม', () => S.from, v => { S.from = Math.max(0, Math.min(v, S.to - 0.5)); }), B = slide('to', 'จบ', () => S.to, v => { S.to = Math.min(long, Math.max(v, S.from + 0.5)); });
-    const here = (t, sl) => { const b = h('button', { type: 'button', textContent: t }); b.onclick = () => sl.put(S.stills ? S.at : view.video.currentTime); return b; };
-    const cutBox = h('div', { hidden: true }, A.el, B.el, h('div', { className: 'ratio' }, here('เริ่มตรงภาพนี้', A), here('จบตรงภาพนี้', B)));
-    // the picture people work on: a decoded frame, so it does not depend on the player showing anything
-    const pic = h('canvas'), stillBox = h('div', { className: 'still' }, pic), made = h('canvas'), madeBox = h('div', { hidden: true }, h('p', { textContent: 'ผลลัพธ์' }), made), seek = h('input', { type: 'range', id: id + 'at', min: 0, max: long, step: 0.1, value: 0 }), seekOut = h('output', { textContent: clock(0) }), tip = h('p', { hidden: true }); seek.setAttribute('aria-label', 'เลื่อนดูภาพในคลิป');
-    const jump = (t, d, l) => { const b = h('button', { type: 'button', textContent: t }); b.setAttribute('aria-label', l); b.onclick = () => look(S.at + d); return b; };
-    const pv = h('div', { className: 'pv one', hidden: true }, h('div', {}, tip, stillBox), madeBox, h('div', { className: 'time seek' }, h('span', { textContent: 'ดู' }), jump('−', -0.5, 'ดูภาพก่อนหน้าครึ่งวินาที'), seek, jump('+', 0.5, 'ดูภาพถัดไปครึ่งวินาที'), seekOut));
-    let next = null, running = false;
-    function look(t) { S.at = Math.max(0, Math.min(t, long - 0.02)); seek.value = S.at; seekOut.textContent = clock(S.at); if (S.stills) { next = S.at; load(); } else { view.video.pause(); view.video.currentTime = S.at; } }
-    async function load() { // shows the nearest full picture at once, then the exact one when the slider rests
+    for (const [g, set, get] of [[GA, setA, () => S.from], [GB, setB, () => S.to]]) g.onkeydown = e => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d) { e.preventDefault(); set(get() + d * (e.shiftKey ? 1 : 0.1)); } };
+    const step = (label, out, set, get) => { const b = (t, d, l) => { const k = h('button', { type: 'button', textContent: t, aria: { label: label + l } }); let wait = 0, held = false; const off = () => clearTimeout(wait), go = () => { pause(); set(get() + d); }; k.onclick = () => { if (!held) go(); held = false; }; k.oncontextmenu = e => e.preventDefault(); k.onpointerdown = () => { held = false; off(); const more = () => { held = true; go(); wait = setTimeout(more, 90); }; wait = setTimeout(more, 450); }; k.onpointerup = k.onpointerleave = k.onpointercancel = off; return k; }; /* hold to keep going */ return h('div', { className: 'step' }, b('−', -0.1, ' ถอยหลัง'), h('span', {}, label, out), b('+', 0.1, ' เดินหน้า')); };
+    const times = h('div', { className: 'times' }, step('เริ่ม', outA, setA, () => S.from), step('จบ', outB, setB, () => S.to));
+
+    // pictures come from the decoder, so they do not depend on what this browser can play
+    let next = null, running = false; const thumbs = [], COUNT = 9;
+    function look(t) { S.at = clamp(t, 0, long); marks(); if (S.stills) { next = Math.min(S.at, long - 0.02); load(); } else { stage.classList.add('live'); video.currentTime = Math.min(S.at, long - 0.02); } }
+    async function load() {
       if (running) return; running = true;
-      try { while (next != null && !job.gone) { const t = next; next = null; const stale = () => next != null || job.gone, r = await Engine.still(o, t, pic, { fast: true, stale }); cropped(); if (r && !stale()) { await Engine.still(o, t, pic, { stale }); cropped(); } } }
-      catch (e) { console.error(e); tip.textContent = 'แสดงภาพช่วงนี้ไม่ได้'; tip.hidden = false; } finally { running = false; }
+      try {
+        while (!c.gone) {
+          if (next != null) { const t = next, stale = () => next != null || c.gone; next = null; const r = await Engine.still(o, t, pic, { fast: true, stale }); if (r && !stale()) await Engine.still(o, t, pic, { stale }); if (!thumbs.length) { cover(c.pic, pic); } }
+          else if (thumbs.length < COUNT) { const k = h('canvas'), small = h('canvas', { width: 128, height: 96 }), stale = () => next != null || c.gone, i = thumbs.length; await Engine.still(o, Math.min(long - 0.02, (i + 0.5) / COUNT * long), k, { fast: true, stale }); if (next != null) continue; if (k.width > 2 && c.gone !== true) cover(small, k); thumbs.push(small); drawFilm(); }
+          else break;
+        }
+      } catch (e) { console.error(e); while (thumbs.length < COUNT) thumbs.push(h('canvas', { width: 1, height: 1 })); } finally { running = false; if (next != null && !c.gone) load(); }
     }
-    seek.oninput = () => look(+seek.value);
-    function cropped() { // the part inside the frame, drawn large, before any file is made
-      if (!cropOn.checked || !pic.width) return; const b = crop.box, w = b.w * pic.width, ht = b.h * pic.height, k = Math.min(3, 640 / Math.max(w, ht)); made.width = Math.max(1, Math.round(w * k)); made.height = Math.max(1, Math.round(ht * k)); made.getContext('2d').drawImage(pic, b.x * pic.width, b.y * pic.height, w, ht, 0, 0, made.width, made.height);
-    }
-    function viewer() { const on = S.stills && (cutOn.checked || cropOn.checked); if (on && pv.hidden) { pv.hidden = false; look(S.at); } pv.hidden = !on; pv.classList.toggle('one', !cropOn.checked); madeBox.hidden = !cropOn.checked; }
-    const crop = cropper(stillBox, o, () => { cropped(); refresh(); }), ratios = h('div', { className: 'ratio', hidden: true }, ...[['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]].map(([t, r]) => { const b = h('button', { type: 'button', textContent: t }); b.setAttribute('aria-pressed', String(!r)); b.onclick = () => { for (const k of ratios.children) k.setAttribute('aria-pressed', String(k === b)); crop.ratio(r); }; return b; }));
-    const more = h('p', { className: 'say' }), go = h('button', { className: 'go', type: 'button', textContent: 'สร้างไฟล์' }), bar = h('i'), wrap = h('div', { className: 'bar', hidden: true }, bar), say = h('p', { className: 'say' }), why = h('p', { className: 'say', hidden: true });
-    const panel = h('details', { className: 'tools', open: shrink }, h('summary', { textContent: 'ครอป ตัดช่วง ลดขนาด' }), why,
-      h('div', { className: 'tool' }, cropLabel, ratios), h('div', { className: 'tool' }, cutLabel, cutBox), pv, h('div', { className: 'tool' }, capLabel, capRow), o.codec === 'h265' ? h('div', { className: 'tool' }, avcLabel) : null, h('div', { className: 'make' }, more, h('div', { className: 'act' }, go), wrap, say));
-    view.row.append(panel);
+    const cover = (to, from) => { const k = Math.max(to.width / from.width, to.height / from.height), w = from.width * k, ht = from.height * k; to.getContext('2d').drawImage(from, (to.width - w) / 2, (to.height - ht) / 2, w, ht); };
+    function drawFilm() { const w = film.clientWidth, k = devicePixelRatio || 1; if (!w) return; film.width = w * k; film.height = film.clientHeight * k; const g = film.getContext('2d'), n = film.width / COUNT; thumbs.forEach((t, i) => { const z = Math.max(n / t.width, film.height / t.height), a = n / z, b = film.height / z; g.drawImage(t, (t.width - a) / 2, (t.height - b) / 2, a, b, Math.floor(i * n), 0, Math.ceil(n), film.height); }); }
+    const watch = new ResizeObserver(drawFilm); watch.observe(film); c.redraw = drawFilm;
 
+    // choices
+    const pick = (list, on) => { const g = h('div', { className: 'seg', aria: { role: 'group' } }); for (const [t, v] of list) { const b = h('button', { type: 'button', textContent: t, aria: { pressed: 'false' } }); b.v = v; b.onclick = () => on(v); g.append(b); } g.mark = v => { for (const b of g.children) if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.v === v)); }; return g; };
+    const setCrop = cropper(stage, size, box, () => refresh()), ratios = pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }); ratios.setAttribute('aria-label', 'ครอป'); ratios.mark(null);
+    const cropRow = h('div', { className: 'row' }, h('p', { textContent: 'ครอป' }), ratios);
+    const now = o.raw ? src.size : o.blob.size, caps = [100, 60, 30, 10].filter(v => v * 1e6 < now).slice(0, 3); let last = 60; try { last = +localStorage.getItem('clip-cap') || 60; } catch { }
+    const own = h('input', { type: 'number', id: id + 'mb', min: 1, max: 4000, inputMode: 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
+    const sizes = pick([['เท่าเดิม', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }); sizes.append(ownBox); sizes.setAttribute('aria-label', 'ขนาดไฟล์ไม่เกิน'); sizes.mark(0);
+    const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem('clip-cap', v); } catch { } setCap(v); };
+    c.takeCap = v => { own.value = v && !caps.includes(v) ? v : ''; setCap(v); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกคลิป', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.takeCap?.(S.cap));
+    const sizeRow = h('div', { className: 'row' }, h('div', { className: 'rowtop' }, h('p', { textContent: 'ขนาดไฟล์' }), every), sizes), avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
+    const avcRow = o.codec === 'h265' ? h('label', { className: 'tick', htmlFor: id + 'avc' }, avc, 'แปลงเป็น H.264') : null, cant = h('p', { className: 'quiet', hidden: true, textContent: 'เครื่องนี้ครอปและลดขนาดคลิปนี้ไม่ได้' });
+
+    // what will come out
+    const fig = t => { const v = h('span'), s = h('small'); return { v, s, el: h('div', {}, h('dt', { textContent: t }), h('dd', {}, v, s)) }; }, L = fig('ความยาว'), P = fig('ภาพ'), B = fig('ขนาดไฟล์'), figs = h('dl', { className: 'figs' }, L.el, P.el, B.el); figs.style.margin = 0;
+    const put = (f, now, was) => { f.v.textContent = now; f.s.textContent = was || ''; }, dims = (w, ht) => w + '×' + ht;
+    const sound = (a, b) => o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, (b - a) / Math.max(0.1, x.times.length / 90000)), 0);
     const wish = () => {
-      const cut = cutOn.checked && (S.from > 0.05 || S.to < long - 0.05), from = cut ? S.from : 0, to = cut ? S.to : long, b = crop.box, limit = capOn.checked ? capValue(cap) * 1e6 : 0;
-      const over = limit && (o.raw ? cut || cropOn.checked || !(o.done <= limit - 2000) : (cut ? Engine.cutBytes(o, from, to) : o.blob.size) > limit - 2000); // already small enough: no reason to touch the pictures
-      return { cut, from, to, crop: cropOn.checked ? { ...b } : null, limit, over, avc: avcOn.checked, enc: !!(cropOn.checked || over || avcOn.checked || (o.raw && cut)) };
+      const cut = S.from > 0.05 || S.to < long - 0.05, from = cut ? S.from : 0, to = cut ? S.to : long, crop = S.ratio != null && (box.w < 0.995 || box.h < 0.995) ? { ...box } : null, limit = S.cap * 1e6, enc0 = !!(crop || o.raw || S.avc);
+      const over = !!limit && (enc0 ? !(guess(from, to, crop) < limit * 0.8) : (cut ? Engine.cutBytes(o, from, to) : o.blob.size) > limit - 2000); // already small enough: no reason to touch the pictures
+      return { cut, from, to, crop, limit: over || (enc0 && limit) ? limit : 0, over, avc: S.avc, enc: enc0 || over };
     };
+    const guess = (from, to, crop, limit = 0) => { const p = Engine.plan(o, { from, to, crop, limit }); return p.bitrate * p.secs / 8 + sound(from, to) + 3000; };
+    const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean); return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
+    const need = w => w.cut || w.enc;
+    const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('p'), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, pct, h('div', { className: 'track' }, bar)), stop), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
     function refresh() {
-      if (S.busy) return; const w = wish(); go.disabled = !(w.cut || w.enc); more.textContent = '';
-      if (w.enc) {
-        const p = Engine.plan(o, w), size = (o.rot || 0) % 180 ? p.h + '×' + p.w : p.w + '×' + p.h;
-        if (w.limit && p.small) { more.textContent = PROBLEM['limit-small'](); go.disabled = true; } else more.textContent = w.limit ? '' : size;
-      } else if (w.cut) more.textContent = clock(Engine.cutStart(o, w.from)) + ' ถึง ' + clock(w.to); // without re-encoding the file starts on a full picture, so show the real range
-      else if (w.limit) more.textContent = 'ไม่เกิน ' + capValue(cap) + ' MB อยู่แล้ว';
+      marks(); const w = wish(), whole = dims(size.w, size.h), was = mb(src.size); let ok = true;
+      const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
+      if (w.enc) { const p = Engine.plan(o, w), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + CODEC[o.codec] : 'H.264'); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
+      else { put(P, whole, CODEC[o.codec]); const n = w.cut ? Engine.cutBytes(o, w.from, w.to) : o.blob.size; put(B, mb(n), mb(n) === was ? '' : 'จาก ' + was); }
+      if (c.busy) return; say.className = ok ? 'say' : 'say bad'; say.textContent = ok ? '' : PROBLEM['limit-small'](); const idle = !need(w) && src.same; main.textContent = need(w) ? doing(w) : idle ? 'เป็น MP4 อยู่แล้ว' : 'บันทึก MP4'; main.disabled = !ok || idle; c.ready = ok; all();
     }
-    cutOn.onchange = () => { cutBox.hidden = !cutOn.checked; viewer(); refresh(); }; cropOn.onchange = () => { ratios.hidden = !cropOn.checked; viewer(); crop.show(cropOn.checked); refresh(); };
-    capOn.onchange = () => { capRow.hidden = !capOn.checked; refresh(); }; cap.oninput = refresh; avcOn.onchange = refresh; refresh();
-    Engine.canEncode(o).then(c => { S.stills = c.why !== 'browser' && c.why !== 'decode'; viewer(); if (c.ok) return; for (const k of [cropOn, capOn, avcOn]) { k.checked = false; k.closest('.tool')?.remove(); } why.hidden = false; why.textContent = 'เครื่องนี้ครอปและลดขนาดคลิปนี้ไม่ได้'; refresh(); });
+    c.pending = () => !c.done && !c.busy && c.ready && need(wish()); c.file = () => c.done || (!need(wish()) && !src.same ? { blob: o.blob, name: base + '.mp4' } : null);
+    main.onclick = () => { pause(); if (need(wish())) run(); else save([c.file()], say, main); };
 
-    go.onclick = async () => {
-      const w = wish(); await start();
-      const all = panel.querySelectorAll('input,button'); S.busy = true; const off = [...all].map(e => e.disabled); all.forEach(e => { e.disabled = true; }); panel.classList.add('busy'); wrap.hidden = false; bar.style.width = '0'; say.className = 'say'; say.textContent = '0%';
-      let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
+    let halt = false; stop.onclick = () => { halt = true; pct.textContent = 'กำลังยกเลิก'; };
+    async function run() {
+      const w = wish(); halt = false; c.busy = true; c.el.classList.add('busy'); tools.inert = true; stage.inert = true; main.hidden = true; going.hidden = false; bar.style.width = '0'; pct.textContent = 'รอคิว'; say.textContent = ''; all(); if (going.getBoundingClientRect().bottom > innerHeight) going.scrollIntoView({ block: 'nearest' });
       try {
-        const x = w.enc ? await Engine.make(o, w.over ? w : { ...w, limit: 0 }, { cancelled: () => job.gone, progress: (p, round) => { bar.style.width = p * 100 + '%'; say.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }) : await Engine.cut(o, w.from, w.to);
-        if (job.gone) { x.drop?.(); return; }
-        const how = [w.cut ? clock(w.enc ? w.from : x.start) + ' ถึง ' + clock(w.to) : null, w.crop ? 'ครอป' : null, w.limit ? 'ลดขนาด' : null, w.avc && !w.crop && !w.over ? 'H.264' : null, x.lostFrames > 0 ? 'ขาด ' + x.lostFrames + ' เฟรม' : null].filter(Boolean).join(' · ');
-        const n = base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.limit ? '_' + capValue(cap) + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.mp4';
-        const r = result(job, x, n, how); view.row.after(r.row); say.textContent = ''; r.row.scrollIntoView({ block: 'nearest' });
-      } catch (e) { if (job.gone) return; console.error(e); say.className = 'say bad'; say.textContent = explain(e); }
-      finally { S.busy = false; panel.classList.remove('busy'); wrap.hidden = true; all.forEach((e, i) => { e.disabled = off[i]; }); refresh(); lock?.release?.().catch(() => { }); }
-    };
-  }
-
-  /* ---------- pictures that have to be made anew (VP9, AV1 and the like): done at once, unless a cut or crop is asked for first ---------- */
-  function whole(job, o, name, view) {
-    const bar = h('i'), wrap = h('div', { className: 'bar', hidden: true }, bar), say = h('p', { className: 'say' }), again = h('button', { className: 'go', type: 'button', textContent: 'แปลงเป็น MP4', hidden: true }), box = h('div', {}, wrap, say, h('div', { className: 'act' }, again)); view.info.append(box); let stop = false, now = null;
-    const run = () => now = (async () => {
-      stop = false; again.hidden = true; wrap.hidden = false; bar.style.width = '0'; say.className = 'say'; say.textContent = '0%'; let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
-      try {
-        const x = await Engine.make(o, {}, { cancelled: () => job.gone || stop, progress: p => { bar.style.width = p * 100 + '%'; say.textContent = Math.floor(p * 100) + '%'; } }); if (job.gone) { x.drop?.(); return; }
-        o.done = x.blob.size; view.row.after(result(job, x, name, '').row); box.remove();
-      } catch (e) { if (job.gone) return; wrap.hidden = true; again.hidden = false; say.textContent = ''; if (!stop) { console.error(e); say.className = 'say bad'; say.textContent = explain(e); } }
-      finally { lock?.release?.().catch(() => { }); now = null; }
-    })(); again.onclick = run;
-    return { run, halt: async () => { if (now) { stop = true; await now; } } };
-  }
-
-  /* ---------- queue ---------- */
-  let chain = Promise.resolve(), count = 0; const mode = () => $('m-shrink').checked ? 'shrink' : 'convert';
-  function add(files) {
-    const shrink = mode() === 'shrink';
-    for (const file of files) {
-      const job = { id: ++count, urls: [], drops: [], gone: false }, bar = h('i'), wrap = h('div', { className: 'bar' }, bar), state = h('p', { className: 'facts', textContent: 'รอคิว · ' + mb(file.size) }), x = h('button', { type: 'button', textContent: 'เอาออก' });
-      x.setAttribute('aria-label', 'เอา ' + file.name + ' ออกจากหน้านี้');
-      job.el = h('article', { className: 'job' }, h('div', { className: 'top' }, h('span', { className: 'name', textContent: file.name }), x), wrap, state); jobs.append(job.el);
-      x.onclick = () => { job.gone = true; job.urls.forEach(u => URL.revokeObjectURL(u)); job.drops.forEach(f => f()); job.el.remove(); };
-      chain = chain.then(async () => {
-        if (job.gone) return;
-        try {
-          const r = await Engine.open(file, { cancelled: () => job.gone, progress: p => { bar.style.width = p * 100 + '%'; state.textContent = Math.floor(p * 100) + '%'; } });
-          if (job.gone) { r.outputs.forEach(o => o.drop?.()); return; }
-          wrap.remove(); const base = file.name.replace(/\.(ts|m2ts|m2t|mts|mp4|m4v|mov|qt|mkv|webm|avi|divx|flv|f4v|3gp|3g2|trp|tp)$/i, '') || 'clip', named = /\.(mp4|m4v)$/i.test(file.name);
-          state.textContent = notes(r.notes); state.hidden = !state.textContent;
-          for (const [i, o] of r.outputs.entries()) {
-            if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', CODEC[o.codec]);
-            const b = base + (r.outputs.length > 1 ? '_cam' + (i + 1) : ''), view = result(job, o, b + '.mp4', r.outputs.length > 1 ? 'กล้อง ' + (i + 1) : '', !o.raw && !(r.kind === 'mp4' && named)), auto = o.raw ? whole(job, o, b + '.mp4', view) : null;
-            tools({ ...job, id: job.id + '-' + i, get gone() { return job.gone; } }, o, b, view, shrink, auto?.halt); if (auto && !shrink) await auto.run();
-          }
-        } catch (e) { if (job.gone) return; console.error(e); wrap.remove(); state.className = 'bad'; state.textContent = explain(e); }
-      });
+        await inLine(async () => {
+          if (c.gone || halt) return; pct.textContent = '0%'; let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
+          try {
+            const x = w.enc ? await Engine.make(o, w, { cancelled: () => c.gone || halt, progress: (p, round) => { if (halt) return; bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }) : await Engine.cut(o, w.from, w.to);
+            if (c.gone || halt) { x.drop?.(); return; } finished(x, w, base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.mp4');
+          } finally { lock?.release?.().catch(() => { }); }
+        }); c.busy = false; if (!c.done) refresh();
+      } catch (e) { c.busy = false; if (c.gone) return; if (halt) refresh(); else { console.error(e); refresh(); say.className = 'say bad'; say.textContent = explain(e); } }
+      finally { c.mark.textContent = c.done ? '✓' : ''; c.el.classList.remove('busy'); tools.inert = stage.inert = false; main.hidden = false; going.hidden = true; all(); }
     }
-    jobs.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+
+    // the finished file takes the place of the editor; going back keeps every choice
+    function finished(x, w, name) {
+      const u = URL.createObjectURL(x.blob), z = Engine.shown(x), v = h('video', { controls: true, preload: 'metadata', src: u }); v.setAttribute('playsinline', ''); if (typeof VideoDecoder !== 'undefined') { const k = h('canvas'); Engine.still(x, 0, k, { fast: true }).then(r => { if (r) v.poster = k.toDataURL('image/jpeg', 0.8); }).catch(() => { }); } // phones show nothing until play is pressed
+      const box2 = h('div', { className: 'stage fin' }, v); box2.style.setProperty('--r', z.w / z.h); const l = fig('ความยาว'), p = fig('ภาพ'), b = fig('ขนาดไฟล์'); put(l, clock(x.seconds), Math.abs(x.seconds - long) > 0.15 ? 'จาก ' + clock(long) : ''); put(p, dims(z.w, z.h), z.w !== size.w || z.h !== size.h ? 'จาก ' + dims(size.w, size.h) : CODEC[x.codec]); put(b, mb(x.blob.size), 'จาก ' + mb(src.size));
+      const list = h('dl', { className: 'figs' }, l.el, p.el, b.el), go = h('button', { type: 'button', className: 'main', textContent: 'บันทึก MP4' }), told = h('p', { className: 'say', aria: { live: 'polite' }, textContent: x.lostFrames > 0 ? 'ขาด ' + x.lostFrames + ' เฟรม' : '' }), back = h('button', { type: 'button', textContent: 'แก้ไขต่อ' }), fresh = h('button', { type: 'button', textContent: 'เลือกวิดีโอใหม่' }), group2 = h('button', { type: 'button', hidden: true }); list.style.margin = 0;
+      c.done = { blob: x.blob, name }; go.onclick = () => save([c.done], told, go); fresh.onclick = () => $('file').click(); group2.onclick = () => together(group2, told);
+      left.hidden = side.hidden = true; const a = h('div', { className: 'left' }, box2), d = h('div', { className: 'side' }, list, h('div', { className: 'does' }, go, told, h('div', { className: 'pair' }, back, fresh), group2)); c.el.append(a, d); c.group2 = () => label(group2);
+      const close = () => { v.pause(); URL.revokeObjectURL(u); x.drop?.(); }; c.drops.push(close);
+      back.onclick = () => { close(); c.drops.splice(c.drops.indexOf(close), 1); a.remove(); d.remove(); c.done = null; c.group2 = null; c.mark.textContent = ''; left.hidden = side.hidden = false; c.pause = pause; refresh(); drawFilm(); };
+      c.pause = () => v.pause(); if (cur === c) scrollTo({ top: 0 });
+    }
+    function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2; b.disabled = busy; b.textContent = todo ? 'สร้างทุกคลิป' : 'บันทึกทุกคลิป'; }
+    c.group = () => { label(group); c.group2?.(); every.hidden = clips.filter(k => k.takeCap).length < 2 || !S.cap; }; c.run = run; group.onclick = () => together(group, say);
+
+    const tools = h('div', { className: 'tools' }, cropRow, sizeRow, avcRow, cant), left = h('div', { className: 'left' }, stage, h('div', {}, under, times)), side = h('div', { className: 'side' }, tools, figs, h('div', { className: 'does' }, main, going, say, group)); c.el.append(left, side); refresh();
+    Engine.canEncode(o).then(k => { S.stills = k.why !== 'browser' && k.why !== 'decode'; look(0); if (k.ok) return; cropRow.remove(); sizeRow.remove(); avcRow?.remove(); cant.hidden = false; S.ratio = null; S.cap = 0; c.takeCap = null; refresh(); });
   }
-  function setMode() {
-    const s = mode() === 'shrink'; $('capbox').hidden = !s;
-    try { localStorage.setItem('clip-mode', mode()); localStorage.setItem('clip-cap', $('cap').value); } catch { }
-  }
-  try { if (localStorage.getItem('clip-mode') === 'shrink') $('m-shrink').checked = true; $('cap').value = localStorage.getItem('clip-cap') || 60; } catch { }
-  for (const k of ['m-convert', 'm-shrink', 'cap']) $(k).addEventListener('change', setMode); setMode();
-  $('pick').onclick = () => $('file').click();
+  // every clip at once: first make what still has to be made, then save them all
+  async function together(btn, say) { const todo = clips.filter(k => k.pending?.()); if (todo.length) return void todo.forEach(k => k.run()); await save(clips.map(k => k.file?.()).filter(Boolean), say, btn); all(); }
+
+  /* ---------- picking ---------- */
+  for (const k of ['pick', 'more', 'art']) $(k).onclick = () => $('file').click();
   $('file').onchange = e => { add([...e.target.files]); e.target.value = ''; };
-  const over = v => $('drop').classList.toggle('drag', v);
+  const over = v => document.body.classList.toggle('over', v);
   addEventListener('dragover', e => { e.preventDefault(); over(true); }); addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   addEventListener('drop', e => { e.preventDefault(); over(false); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
 }
