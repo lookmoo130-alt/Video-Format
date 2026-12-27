@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227085436">
+<meta name="build" content="20261227090902">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -446,6 +446,17 @@ const Engine = (() => {
     return { len: fs === 0 ? kb * 4 : fs === 2 ? kb * 6 : 2 * (Math.floor(kb * 320 / 147) + (code & 1)), head: 0, rate: [48000, 44100, 32000][fs], samples: 1536, ch: chans[mode] + lfe, dac3: new Uint8Array([v >> 16, v >> 8, v]) };
   }
 
+  // the description of a Dolby track, from its first packet: that can hold a second frame with the extra speakers of 7.1. null when the packets do not fit an MP4
+  function dolbyOf(d, enhanced) {
+    const a = ac3(d, 0); if (!a || !!a.enhanced !== enhanced) return null; if (!enhanced) return a.len <= d.length ? { dac3: a.dac3, ch: a.ch } : null;
+    let blocks = 0, extra = 0, where = 0, size = 0; for (let i = 0; i < d.length;) {
+      const f = ac3(d, i); if (!f?.enhanced || i + f.len > d.length) return null; const b = new Bits(d.subarray(i + 2, i + 16)), type = b.u(2), sub = b.u(3); b.u(11); const fs = b.u(2), n = b.u(2), mode = b.u(3); b.u(6);
+      if (sub) return null; if (type === 1) { extra++; b.u(5); if (b.u(1)) b.u(8); if (!mode) { b.u(5); if (b.u(1)) b.u(8); } const map = b.u(1) ? b.u(16) : -1; where |= map < 0 ? mode : (map >> 5) & 31; } else { if (extra) return null; blocks += fs === 3 ? 6 : [1, 2, 3, 6][n]; } size += f.len; i += f.len;
+    }
+    if (blocks !== 6) return null; const kb = Math.round(size * 8 * a.rate / 1536 / 1000), box = a.dec3.slice(); box[0] = kb >> 5; box[1] = (kb & 31) << 3; if (!extra) return { dec3: box, ch: a.ch };
+    box[4] |= extra << 1 | where >> 8; return { dec3: concat([box, new Uint8Array([where & 255])]), ch: Math.min(8, a.ch + 2) };
+  }
+
   class AudioTrack extends Track {
     constructor(ctx, pid, codec) { super(ctx, pid, 'audio', codec); this.rest = null; this.parse = codec === 'aac' ? adts : codec === 'mpa' ? mpa : ac3; }
     feed(data, pts) {
@@ -710,6 +721,7 @@ const Engine = (() => {
         return box('trak',
           full('tkhd', 0, main && k > main ? 2 : 3, u32(0), u32(0), u32(k + 1), u32(0), u32(wait + len), zero(8), u16(0), u16(main && k ? 1 : 0), u16(video ? 0 : 0x100), u16(0), video ? turn(t.info.rot, wide, t.info.h) : MATRIX, u32(wide * 65536), u32((video ? t.info.h : 0) * 65536)),
           box('edts', full('elst', 0, 0, u32(edits.length), ...edits.map(([a, b]) => words([a, b, 0x10000])))),
+          t.extra ? box('tref', box('fall', u32(list.findLastIndex((x, i) => i < k && x.track.kind === 'audio' && !x.track.extra) + 1))) : zero(0), // the sound to take where this one can't be played
           box('mdia', full('mdhd', 0, 0, u32(0), u32(0), u32(m.scale), u32(Math.round(m.total)), said ? said.code : u16(0x55c4), u16(0)), ...(said ? said.elng : []),
             full('hdlr', 0, 0, u32(0), str(video ? 'vide' : 'soun'), zero(12), said ? said.name : str(video ? 'VideoHandler\0' : 'SoundHandler\0')),
             box('minf', video ? full('vmhd', 0, 1, zero(8)) : full('smhd', 0, 0, zero(4)), box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
@@ -1194,6 +1206,14 @@ const Engine = (() => {
   }
   const canCopySound = t => t.codec === 'soft' ? false : t.codec === 'aac' || t.entry || (t.codec === 'opus' && t.priv?.length >= 19) || (t.codec === 'mpa') || (t.codec === 'ac-3' && t.info.dac3) || (t.codec === 'ec-3' && t.info.dec3);
 
+  // Dolby sound with more than two speakers goes along untouched, beside the stereo that plays everywhere
+  async function surround(o, x) {
+    const t = x.track, codec = t.codec === 'soft' ? { ac3: 'ac-3', eac3: 'ec-3' }[t.soft?.dec] : t.codec; if (codec !== 'ac-3' && codec !== 'ec-3') return null;
+    const at = (x.base ?? o.base) + x.at[0]; let d = await read(x.blob ?? o.blob, at, at + t.size[0]); if (t.prefix) d = concat([t.prefix, d]); const k = dolbyOf(d, codec === 'ec-3'); if (!k || k.ch < 4) return null;
+    const { soft, entry, ...plain } = t; return { ...x, track: { ...plain, codec, info: { ...t.info, ...k }, extra: true } };
+  }
+  const lean = o => o.list.some(x => x.track.extra) ? { ...o, list: o.list.filter(x => !x.track.extra) } : o; // where the size counts, the stereo has to do
+
   // takes what a reader found and makes it ready: standard sound, and an MP4 when the pictures can be kept as they are
   // several sound tracks stay several, the one the file plays by itself comes first
   async function finish(src, list, kind, notes, hooks, same = false) {
@@ -1203,9 +1223,9 @@ const Engine = (() => {
     try {
       for (const x of heard) {
         const nth = done++, t = x.track, on = { ...plain, progress: v => pace?.on('sound')((nth + v) / heard.length) }; if (same && nth && t.entry && heard[0].track.codec === 'aac' && !x.blob) { sounds.push(x); continue; } // an MP4 that is fine as it is stays whole
-        if (t.codec === 'aac' && !t.prefix) { sounds.push(x); continue; } if (t.codec === 'aac') { sounds.push(x); same = false; continue; }
+        if (t.codec === 'aac' && !t.prefix) { sounds.push(x); continue; } if (t.codec === 'aac') { sounds.push(x); same = false; continue; } const twin = await surround(o0, x);
         if (/^(ac|ec)-3$/.test(t.codec) && !t.info.dac3 && !t.info.dec3 && !t.entry) { const at = (x.base ?? o0.base) + x.at[0]; let d = await read(x.blob ?? o0.blob, at, at + 16); if (t.prefix) d = concat([t.prefix, d]); const h = ac3(d, 0); if (h) { t.info.dac3 = h.dac3; t.info.dec3 = h.dec3; } }
-        const made = await toAac(o0, x, on); if (made || t.codec !== 'aac') same = false; if (made) { sounds.push(made); drops.push(made.drop); } else if (canCopySound(t)) sounds.push(x); else notes.badAudio.push(soundName(t));
+        const made = await toAac(o0, x, on); if (made || t.codec !== 'aac') same = false; if (made) { sounds.push(made); drops.push(made.drop); if (twin) { const n = t.said?.name || '', short = n.replace(/[\s([-]*\b[5-7]\.[01]\b[\s)\]]*/g, ' ').trim(), many = twin.track.info.ch > 6 ? '7.1' : twin.track.info.ch === 5 ? '5.0' : '5.1'; made.track.said = { ...t.said, name: short !== n.trim() ? (short + ' Stereo').trim() : n }; twin.track.said = { ...t.said, name: short !== n.trim() ? n : (n + ' ' + many).trim() }; sounds.push(twin); } } else if (canCopySound(t)) sounds.push(x); else notes.badAudio.push(soundName(t));
       }
       const t = v.track, now = [v, ...sounds], a = sounds[0], c = t.conf;
       const o = { ...o0, list: now, codec: t.codec, w: t.info.w, h: t.info.h, depth: t.info.depth || 8, rot: t.info.rot || 0, frames: t.size.length, fps: t.size.length / (v.times.length / HZ), audio: a ? soundName(a.track) : null, seconds: Math.max(...now.map(x => x.times.start - o0.t0 + x.times.length)) / HZ, drop };
@@ -1389,6 +1409,7 @@ const Engine = (() => {
     return { x: r[0] * o.w, y: r[1] * o.h, w: r[2] * o.w, h: r[3] * o.h };
   }
   function plan(o, { from = 0, to = o.seconds, crop = null, limit = 0, rate = 0 } = {}) {
+    if (limit) o = lean(o);
     const secs = Math.max(0.1, to - from), box = cropBox(o, crop), fps = Math.max(1, Math.min(120, Math.round(o.fps))), v = o.list[0], src = v.track.bytes * 8 / (v.times.total / v.times.scale);
     const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, good = Math.min(60e6, Math.max(src * share * ({ h265: 2, vp9: 2.2, av1: 2.4 }[o.codec] || 1.15), box.w * box.h * fps * 0.1, 1e6));
     let thin = 0, sound = o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, secs / Math.max(0.1, x.times.length / HZ)) + 8 * secs * x.times.scale / 1024, 0);
@@ -1462,6 +1483,7 @@ const Engine = (() => {
   }
 
   async function make(o, opt, hooks) {
+    if (opt.limit) o = lean(o);
     for (; ;) {
       const r = await search(o, opt, hooks || {});
       try { await verify(r); return r; } catch (e) { r.drop?.(); if (!(e instanceof Problem) || way) throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); way = 1; }
@@ -2098,7 +2120,7 @@ const Photo = (() => {
   const explain = e => PROBLEM[e?.code]?.(e.info) || (e?.name === 'NotReadableError' || e?.name === 'NotFoundError' ? 'อ่านไฟล์ไม่ได้' : 'แปลงไม่สำเร็จ');
   const TONGUE = (() => { try { return new Intl.DisplayNames('th', { type: 'language' }); } catch { return null; } })();
   const TONGUES = (list, what) => { const l = list.map((s, i) => { let n = ''; if (s.lang !== 'und') try { n = TONGUE?.of(s.tag || s.lang) || ''; } catch { } return (n && n !== s.lang ? n : s.name || (s.lang !== 'und' ? s.lang : '')) || String(i + 1); }), one = [...new Set(l)]; return !one.length ? '' : one.length > 4 ? what + ' ' + one.length + ' ภาษา' : what + ' ' + one.join(', '); };
-  const holds = o => [o.list?.length > 2 ? TONGUES(o.list.slice(1).map(x => x.track.said || { lang: 'und' }), 'เสียง') : '', TONGUES(o.subs || [], 'ซับ')]; // languages the clip has
+  const holds = (o, plain) => { const all = o.list?.slice(1) || [], own = all.filter(x => !x.track.extra), more = plain ? null : all.find(x => x.track.extra), many = !more ? '' : more.track.info.ch > 6 ? ' 7.1' : ' 5.1', named = own.length > 1 || (more && own[0]?.track.said?.lang !== 'und'); return [named ? TONGUES(own.map(x => x.track.said || { lang: 'und' }), 'เสียง') + (own.length > 1 && many ? ' · เสียง' : '') + many : many ? 'เสียง' + many : '', TONGUES(o.subs || [], 'ซับ')]; }; // languages the clip has
   function notes(n) { // only what is missing from the new file
     const o = []; if (n.badAudio.length) o.push('ยังไม่รองรับเสียง ' + n.badAudio.join(', ')); else if (n.silentTrack) o.push('อ่านเสียงไม่ได้');
     if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด'); if (n.badSubs) o.push('ซับแบบรูปภาพไม่ติดไปด้วย'); return o.join(' · ');
@@ -2137,7 +2159,7 @@ const Photo = (() => {
           for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', o.label || CODEC[o.codec]);
           const named = r.kind === 'mp4' && ends(file.name, 'mp4', 'm4v'), many = r.outputs.length > 1, note = notes(r.notes); ready();
           r.outputs.forEach((o, i) => { // a file with two cameras becomes two clips
-            const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); { const line = [...holds(o), note].filter(Boolean).join(' · '); if (line) k.el.append(h('p', { className: 'quiet note', textContent: line })); }
+            const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); { const line = plain => [...holds(o, plain), note].filter(Boolean).join(' · '), p = h('p', { className: 'quiet note' }); if (line()) { k.el.append(p); k.line = plain => { p.textContent = line(plain); p.hidden = !p.textContent; }; k.line(); } }
             editor(k, 'video', o, base + (many ? '_' + (i + 1) : ''), { file, same: named ? 'mp4' : null, named, size: many ? o.blob.size : file.size });
           }); back();
         }); } catch (e) { if (c.gone) return; console.error(e); c.mark.textContent = '!'; c.failed = true; if (e?.code !== 'left') box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); else { const parts = [...box.childNodes]; halted(box, () => { box.replaceChildren(...parts); bar.style.width = 0; text.textContent = mb(file.size); c.mark.textContent = ''; c.failed = false; begin(); }); } all(); }
@@ -2257,7 +2279,7 @@ const Photo = (() => {
     const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean), to = OUTS[w.out][0]; if (photo || isSound()) return !w.make ? 'บันทึก ' + to : src.same === w.out ? (v.length ? v.join('และ') : 'ลดขนาด') : 'แปลงเป็น ' + to; return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
     const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('span'), time = h('span', { className: 'time late' }), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, h('p', {}, pct, time), h('div', { className: 'track' }, bar)), stop, stay()), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
     function refresh() {
-      marks(); const w = wish(), was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
+      marks(); const w = wish(); c.line?.(!!w.limit || isSound()); const  was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
       if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = src.est[w.out] * f.w * f.h; put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
       else if (isSound()) { put(L, clock(w.to - w.from), w.cut ? clock(w.from) + ' ถึง ' + clock(w.to) : ''); put(P, sound0 ? khz(w.kbps && w.out === 'mp3' ? Math.min(a0.rate, 48000) : a0.rate) : 'ไม่มีภาพ', sound0 ? (OUTS[w.out][0] === o.label ? chans(a0.ch) : 'จาก ' + o.label) : ''); put(B, w.make ? '~' + mb(soundBytes(w)) : was, w.make ? 'จาก ' + was : ''); }
       else {
