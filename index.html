@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227083923">
+<meta name="build" content="20261227085436">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -87,7 +87,7 @@ button:disabled{opacity:.5;cursor:default}
 .link{background:none;color:var(--blueink);padding:4px 0;min-height:44px}.rowtop{display:flex;justify-content:space-between;align-items:center}.rowtop p{font-weight:600}
 .figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding-top:12px}
 .figs dt{font-size:13px;color:var(--soft)}.figs dd{margin:0;font-weight:700;font-size:clamp(17px,4.6vw,21px);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.figs small{display:block;font-weight:400;font-size:13px;line-height:1.4;color:var(--soft);min-height:1.4em}
-.does{display:grid;gap:10px}.does .say{font-size:15px;text-align:center}.does .say:empty{display:none}.does>.stay{text-align:center}
+.does{display:grid;gap:10px}.does .say{font-size:15px;text-align:center}.does .say:empty{display:none}.steps{background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:8px}.steps p{font-weight:600}.steps ol{margin:0;padding-left:1.4em;display:grid;gap:6px;line-height:1.5}.does>.stay{text-align:center}
 .going{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px}.going p{font-weight:600;font-size:15px;margin-bottom:6px;font-variant-numeric:tabular-nums}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair>:only-child{grid-column:1/-1}
 .busy .tools{opacity:.45;pointer-events:none}
@@ -212,7 +212,7 @@ const Engine = (() => {
   const Kept = {
     all() { try { return JSON.parse(localStorage.getItem('kept') || '{}'); } catch { return {}; } },
     set(key, v) { const a = this.all(); if (!v && !a[key]) return; if (v) a[key] = { t: Date.now(), ...a[key], ...v }; else delete a[key]; try { localStorage.setItem('kept', JSON.stringify(a)); } catch { } },
-    fresh: m => !m.saved && Date.now() - (m.sent || m.t) < (m.sent ? 20 * 6e4 : m.opened ? 864e5 : 7 * 864e5)
+    fresh: m => !m.saved && Date.now() - (m.sent || m.t) < (m.sent ? 6 * 36e5 : m.opened ? 864e5 : 7 * 864e5)
   };
   const full0 = e => e instanceof Problem ? e : new Problem('space', String(e)); // a write on this device fails when there is no room
   // browsers that can only write private files from a worker (Safari before 26)
@@ -699,7 +699,7 @@ const Engine = (() => {
     const main = list[0].track.kind === 'video' && list.length > 2 ? 1 : 0; // of several sounds the first one plays, the others can be picked
     const build = base => {
       const traks = list.map(({ track: t, times: m, at }, k) => {
-        const said = main && k ? Subs.label(t.said, 'SoundHandler') : null;
+        const said = t.kind === 'audio' && (main || (t.said && (t.said.lang !== 'und' || t.said.name))) ? Subs.label(t.said, 'SoundHandler') : null;
         const chunkAt = [], perChunk = []; let n = 0;
         for (let i = 0; i < at.length; i++) { if (!i || at[i] !== at[i - 1] + t.size[i - 1] || n >= 64) { if (i) perChunk.push(n); chunkAt.push(at[i] + base); n = 0; } n++; }
         perChunk.push(n);
@@ -708,7 +708,7 @@ const Engine = (() => {
         const wait = Math.round(m.start - t0), len = Math.round(m.length), video = t.kind === 'video', sar = t.info.sar, wide = video ? Math.round(t.info.w * (sar && sar[0] && sar[1] ? sar[0] / sar[1] : 1)) : 0;
         const edits = [...(wait > 0 ? [[wait, 0xffffffff]] : []), [len, Math.round(m.skip)]];
         return box('trak',
-          full('tkhd', 0, said && k > main ? 2 : 3, u32(0), u32(0), u32(k + 1), u32(0), u32(wait + len), zero(8), u16(0), u16(said ? 1 : 0), u16(video ? 0 : 0x100), u16(0), video ? turn(t.info.rot, wide, t.info.h) : MATRIX, u32(wide * 65536), u32((video ? t.info.h : 0) * 65536)),
+          full('tkhd', 0, main && k > main ? 2 : 3, u32(0), u32(0), u32(k + 1), u32(0), u32(wait + len), zero(8), u16(0), u16(main && k ? 1 : 0), u16(video ? 0 : 0x100), u16(0), video ? turn(t.info.rot, wide, t.info.h) : MATRIX, u32(wide * 65536), u32((video ? t.info.h : 0) * 65536)),
           box('edts', full('elst', 0, 0, u32(edits.length), ...edits.map(([a, b]) => words([a, b, 0x10000])))),
           box('mdia', full('mdhd', 0, 0, u32(0), u32(0), u32(m.scale), u32(Math.round(m.total)), said ? said.code : u16(0x55c4), u16(0)), ...(said ? said.elng : []),
             full('hdlr', 0, 0, u32(0), str(video ? 'vide' : 'soun'), zero(12), said ? said.name : str(video ? 'VideoHandler\0' : 'SoundHandler\0')),
@@ -760,9 +760,9 @@ const Engine = (() => {
     const head = await read(file, 0, Math.min(file.size, 8 << 20)), first = u8str(head, 12), four = first.slice(4, 8);
     const magic = (...b) => b.every((v, i) => head[i] === v), known = ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip', 'styp', 'moof'].includes(four) ? 'mp4' : magic(0x1a, 0x45, 0xdf, 0xa3) ? 'mkv' : first.startsWith('RIFF') && first.slice(8, 11) === 'AVI' ? 'avi' : first.startsWith('FLV') ? 'flv' : null;
     if (known) {
-      if (known === 'mp4') pace.expect('read', 0); const r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, { ...on('read'), heads: pace.heads }).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
+      let mended = false; if (known === 'mp4') { pace.expect('read', 0); const m = await mend(file); mended = m !== file; file = m; } const r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, { ...on('read'), heads: pace.heads }).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
       const x = await addSound(file, n, on('more'), r.lost); if (x) { r.list.push(...x.xs); const src = r.source ||= { blob: file, base: 0 }, d = src.drop; src.drop = () => { d?.(); x.drop(); }; r.same = false; }
-      const o = await finish({ ...(r.source || { blob: file, base: 0 }), subs: r.subs }, r.list, known, n, { cancelled, pace }, r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
+      const o = await finish({ ...(r.source || { blob: file, base: 0 }), subs: r.subs }, r.list, known, n, { cancelled, pace }, r.same); if (mended) o.same = false; return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
     }
     const old = magic(0x30, 0x26, 0xb2, 0x75) ? 'WMV' : magic(0, 0, 1, 0xba) || magic(0, 0, 1, 0xb3) ? 'MPEG' : first.startsWith('.RMF') ? 'RealMedia' : first.startsWith('OggS') ? 'Ogg' : null; if (old) throw new Problem('old', old);
     const stride = findStride(head);
@@ -1113,33 +1113,63 @@ const Engine = (() => {
   const ascOf = t => t.info.asc || new Uint8Array([(t.info.obj << 3) | (t.info.ri >> 1), ((t.info.ri & 1) << 7) | (t.info.ch << 3)]);
   const soundConfigs = t => { const c = { sampleRate: t.info.rate, numberOfChannels: Math.max(1, t.info.ch || 2), ...(t.priv ? { description: t.priv } : t.codec === 'aac' ? { description: ascOf(t) } : {}) }; return ({ mpa: t.info.layer === 2 ? ['mp2', 'mp4a.69', 'mp4a.6B', 'mp3'] : ['mp3', 'mp4a.6B'], opus: ['opus'], vorbis: ['vorbis'], 'ac-3': ['ac-3'], 'ec-3': ['ec-3'], flac: ['flac'], alac: ['alac'], '.mp3': ['mp3'], aac: ['mp4a.40.' + (t.info.obj || 2)] }[t.codec] || []).map(codec => ({ codec, ...c })); };
 
+  const APPLE = /^Apple/.test(navigator.vendor || ''), bytesOf = d => !d ? null : new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
   const STALL = 8000, soon = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stalled')), STALL * 2); })]).finally(() => clearTimeout(t)); }; // some browsers accept a format and then never answer
+  // the two bytes that tell a player how to read AAC. Safari up to version 27 hands over a whole ES descriptor with them inside (WebKit bug 302253); written as it is, every player stays silent
+  function settings(d) { // looks inside descriptors 3 and 4 for number 5
+    for (let p = 0; p + 2 < (d?.length || 0);) { const id = d[p++]; let n = 0, b; do { b = d[p++]; n = n * 128 + (b & 127); } while (b & 128 && p < d.length); if (id === 5) return d.slice(p, p + n); if (id === 3) { const f = d[p + 2]; p += 3 + (f & 128 ? 2 : 0) + (f & 32 ? 2 : 0); if (f & 64) p += 1 + d[p]; } else if (id === 4) p += 13; else p += n; } return null;
+  }
+  const lowAac = (rate, ch) => new Uint8Array([(2 << 3) | (RATES.indexOf(rate) >> 1), ((RATES.indexOf(rate) & 1) << 7) | (ch << 3)]);
+  function goodAsc(d, rate, ch) { const a = d?.[0] === 3 ? settings(d) : d; if (a?.length >= 2 && a[0] >> 3 === 2) { const i = aacInfo(a); if (i.rate === rate && i.ch === ch) return a; } return lowAac(rate, ch); }
+  // MP4 files made here before that was known: puts the right bytes in the index and leaves everything else where it is
+  async function mend(file) {
+    for (let p = 0, turn = 0; p + 8 <= file.size && turn < 200; turn++) {
+      const h = await read(file, p, p + 16), v = new DataView(h.buffer, h.byteOffset), type = String.fromCharCode(...h.subarray(4, 8)); let n = v.getUint32(0); if (n === 1 && h.length === 16) n = v.getUint32(8) * 2 ** 32 + v.getUint32(12); if (n < 8) return file; if (type !== 'moov') { p += n; continue; }
+      if (n > 3e8 || p + n > file.size) return file; const moov = await read(file, p, p + n), HEAD = { moov: 8, trak: 8, mdia: 8, minf: 8, stbl: 8, stsd: 16, mp4a: 36 }; let bad = false;
+      const redo = d => { // one box with its header
+        const name = String.fromCharCode(d[4], d[5], d[6], d[7]), at = HEAD[name];
+        if (name === 'esds') { const a = settings(d.subarray(12)); if (a?.[0] !== 3) return d; const real = settings(a); if (!(real?.length >= 2)) return d; bad = true; const t = (id, ...k) => { const b = concat([zero(0), ...k]); return concat([u8(id, 0x80, 0x80, 0x80, b.length), b]); }; return box('esds', u32(0), t(3, u16(0), u8(0), t(4, u8(0x40, 0x15, 0, 0, 0), u32(0), u32(0), t(5, real)), t(6, u8(2)))); }
+        if (!at) return d; const out = [d.subarray(8, at)]; let q = at; for (; q + 8 <= d.length;) { const m = new DataView(d.buffer, d.byteOffset + q).getUint32(0); if (m < 8 || q + m > d.length) break; out.push(redo(d.subarray(q, q + m))); q += m; } if (q < d.length) out.push(d.subarray(q)); return box(name, ...out);
+      };
+      const next = redo(moov), left = moov.length - next.length; if (!bad || left < 8) return file; return new Blob([file.slice(0, p), next, box('free', zero(left - 8)), file.slice(p + n)], { type: file.type || 'video/mp4' });
+    }
+    return file;
+  }
   const lag = new Map(); // an AAC encoder starts late by a fixed number of samples; measure it once with a click
   async function delayOf(conf) {
-    const id = conf.sampleRate + '/' + conf.numberOfChannels; if (lag.has(id)) return lag.get(id); let out = 1024;
+    const id = conf.sampleRate + '/' + conf.numberOfChannels; if (lag.has(id)) return lag.get(id); let out = APPLE ? 2112 : 1024;
     try {
       const n = 24000, at = 9000, ch = conf.numberOfChannels, x = new Float32Array(n * ch); for (let c = 0; c < ch; c++) for (let i = -12; i <= 12; i++) x[c * n + at + i] = 0.9 * Math.cos(i * 0.5) * (1 - Math.abs(i) / 13);
       const got = []; let dc = null; const enc = new AudioEncoder({ error() { }, output: (c, m) => { dc ??= m?.decoderConfig; const b = new Uint8Array(c.byteLength); c.copyTo(b); got.push([b, c.timestamp]); } }); enc.configure(conf);
       const d = new AudioData({ format: 'f32-planar', sampleRate: conf.sampleRate, numberOfFrames: n, numberOfChannels: ch, timestamp: 0, data: x }); enc.encode(d); d.close(); await enc.flush(); enc.close();
       let pos = 0, best = 0, where = -1; const dec = new AudioDecoder({ error() { }, output: a => { const f = new Float32Array(a.numberOfFrames); a.copyTo(f, { planeIndex: 0, format: 'f32-planar' }); for (let i = 0; i < f.length; i++) if (Math.abs(f[i]) > best) { best = Math.abs(f[i]); where = pos + i; } pos += f.length; a.close(); } });
-      dec.configure({ codec: 'mp4a.40.2', sampleRate: conf.sampleRate, numberOfChannels: ch, ...(dc?.description ? { description: dc.description } : {}) }); got.forEach(([b], i) => dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(i * 1024e6 / conf.sampleRate), data: b }))); await dec.flush(); dec.close();
+      dec.configure({ codec: 'mp4a.40.2', sampleRate: conf.sampleRate, numberOfChannels: ch, description: goodAsc(bytesOf(dc?.description), conf.sampleRate, ch) }); got.forEach(([b], i) => dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(i * 1024e6 / conf.sampleRate), data: b }))); await dec.flush(); dec.close();
       if (best > 0.2 && where - at >= -64 && where - at <= 4096) out = Math.max(0, where - at);
     } catch { }
     lag.set(id, out); return out;
+  }
+
+  // plays back the loudest moment of a new sound track: sound that was there has to be there still
+  async function heardBack(t, at, store, loud, skip, real) {
+    if (t.size.length * 1024 < real * 0.97) return false; if (loud.e < 1e-7) return true;
+    const { rate, ch, asc } = t.info, a = Math.max(0, Math.floor((loud.at + skip) / 1024) - 2), b = Math.min(t.size.length, a + 13), whole = new Blob(store.parts), pieces = []; for (let i = a; i < b; i++) pieces.push(await read(whole, at[i], at[i] + t.size[i]));
+    const energy = async (Dec, conf, wrap) => { let e = 0, bad = null; const dec = new Dec({ error: x => { bad ??= x; }, output: x => { try { const f = new Float32Array(x.numberOfFrames); for (let c = 0; c < x.numberOfChannels; c++) { x.copyTo(f, { planeIndex: c, format: 'f32-planar' }); let s = 0; for (const v of f) s += v * v; e = Math.max(e, s / f.length); } } finally { x.close(); } } }); try { dec.configure(conf); pieces.forEach((d, i) => dec.decode(wrap({ type: 'key', timestamp: Math.round(i * 1024e6 / rate), data: d.slice() }))); await soon(dec.flush()); } finally { if (dec.state !== 'closed') dec.close(); } if (bad) throw bad; return e; };
+    try { if (typeof AudioDecoder !== 'undefined' && await energy(AudioDecoder, { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, description: asc }, c => new EncodedAudioChunk(c)) > loud.e / 50) return true; } catch { }
+    try { return await energy(SoftDecoder, { soft: softSound(t), a: rate, b: ch }, c => c) > loud.e / 50; } catch (e) { return e?.code === 'codecs'; } // without the module there is no second opinion
   }
 
   // first with what the browser has, then with the module where that is missing or gives up
   async function toAac(o, x, hooks, kbps) { const all = { kbps }, r = await madeAac(o, x, hooks, false, all) ?? (all.soft ? null : await madeAac(o, x, hooks, true, all)); if (r) for (const k of ['nth', 'on', 'said']) if (x.track[k] !== undefined) r.track[k] = x.track[k]; return r; }
   async function madeAac(o, x, { cancelled = () => false, progress = () => { } } = {}, soft, all) {
     const t = x.track, P = shows(o, x), R = new Reader(x.blob ?? o.blob), base = x.base ?? o.base; let dconf = null, conf = null;
-    const dolby = t.codec === 'ac-3' ? new Dolby() : null; let own = null; if (!t.pcm && !dolby) { if (typeof AudioDecoder !== 'undefined' && !soft && !t.soft) for (const c of soundConfigs(t)) try { if ((await AudioDecoder.isConfigSupported(c)).supported) { dconf = c; break; } } catch { } if (!dconf) { own = softSound(t); if (!own) return null; dconf = { soft: own, a: t.info.rate, b: t.info.ch || 2 }; } }
+    const dolby = t.codec === 'ac-3' ? new Dolby() : null; let own = null; if (!t.pcm && !dolby) { if (typeof AudioDecoder !== 'undefined' && !soft && !t.soft && !(APPLE && t.info.ch > 2)) for (const c of soundConfigs(t)) try { if ((await AudioDecoder.isConfigSupported(c)).supported) { dconf = c; break; } } catch { } if (!dconf) { own = softSound(t); if (!own) return null; dconf = { soft: own, a: t.info.rate, b: t.info.ch || 2 }; } }
     const ch = Math.min(2, Math.max(1, t.info.ch || 2)), bitrate = (all.kbps || (ch === 1 ? 96 : 192)) * 1000, wish = t.info.rate, has = !soft && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined'; let slow = false;
     if (has) for (const rate of new Set([...(wish >= 32000 && wish <= 48000 ? [wish] : []), 48000, 44100])) { const c = { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, bitrate }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) { conf = c; break; } } catch { } }
     if (!conf) { slow = true; conf = { codec: 'mp4a.40.2', sampleRate: [48000, 44100, 32000].includes(wish) ? wish : 48000, numberOfChannels: ch, bitrate }; } all.soft = slow && (!!own || !!t.pcm || !!dolby); const chunk = c => own ? c : new EncodedAudioChunk(c);
     const per = 1024, skip = slow ? 1024 : await delayOf(conf); const rate = conf.sampleRate, store = new Store(), out = { kind: 'audio', codec: 'aac', info: { rate, ch }, size: [], key: [], bytes: 0 }, at = []; if (o.blob.size > DISK_FROM) await store.useDisk(); let failed = null, asc = null;
-    const enc = new (slow ? SoftAac : AudioEncoder)({ error: e => { failed ??= e; }, output: (c, m) => { const d = m?.decoderConfig?.description; if (d) asc ??= new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)); const b = new Uint8Array(c.byteLength); c.copyTo(b); at.push(store.size); store.put(b); out.size.push(b.length); out.key.push(true); out.bytes += b.length; } }); enc.configure(conf);
-    const begin = Math.max(0, P[0]); let rs = null, inRate = 0, inPos = 0, wait = [], waiting = 0, sent = 0;
-    const emit = last => { while (waiting >= 8192 || (last && waiting)) { const n = Math.min(8192, waiting), d = new Float32Array(n * ch); let k = 0; while (k < n) { const b = wait[0], m = Math.min(n - k, b[0].length); for (let c = 0; c < ch; c++) d.set(b[c].subarray(0, m), c * n + k); if (m === b[0].length) wait.shift(); else wait[0] = b.map(y => y.subarray(m)); k += m; } waiting -= n; if (slow) enc.encode({ data: d, numberOfFrames: n }); else { const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(sent * 1e6 / rate), data: d }); enc.encode(a); a.close(); } sent += n; } };
+    const enc = new (slow ? SoftAac : AudioEncoder)({ error: e => { failed ??= e; }, output: (c, m) => { asc ??= bytesOf(m?.decoderConfig?.description); const b = new Uint8Array(c.byteLength); c.copyTo(b); at.push(store.size); store.put(b); out.size.push(b.length); out.key.push(true); out.bytes += b.length; } }); enc.configure(conf);
+    const begin = Math.max(0, P[0]); const loud = { e: 0, at: 0 }; let rs = null, inRate = 0, inPos = 0, wait = [], waiting = 0, sent = 0;
+    const emit = last => { while (waiting >= 8192 || (last && waiting)) { const n = Math.min(8192, waiting), d = new Float32Array(n * ch); let k = 0; while (k < n) { const b = wait[0], m = Math.min(n - k, b[0].length); for (let c = 0; c < ch; c++) d.set(b[c].subarray(0, m), c * n + k); if (m === b[0].length) wait.shift(); else wait[0] = b.map(y => y.subarray(m)); k += m; } waiting -= n; { let e = 0; for (let i = 0; i < d.length; i += 3) e += d[i] * d[i]; e /= d.length / 3; if (e > loud.e) { loud.e = e; loud.at = sent; } } if (slow) enc.encode({ data: d, numberOfFrames: n }); else { const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(sent * 1e6 / rate), data: d }); enc.encode(a); a.close(); } sent += n; } };
     const queue = b => { if (b[0].length) { wait.push(b); waiting += b[0].length; emit(false); } };
     const feed = (planes, hz, when) => { // `when` in 90 kHz ticks; gaps become silence so sound stays with the picture
       if (!inRate) { inRate = hz; if (hz !== rate) rs = new Resample(hz, rate, ch); }
@@ -1157,7 +1187,7 @@ const Engine = (() => {
         if (failed) throw failed; if (cancelled()) throw new Problem('cancelled'); if (!(i % 200)) { progress(i / n); await store.io; }
       }
       if (dec) await (own ? dec.flush() : soon(dec.flush())); if (rs) queue(rs.push(null, true)); emit(true); /* silence pushes the last real sound out of the encoder */ const real = sent, z = Array.from({ length: ch }, () => new Float32Array(skip + 3 * per)); wait.push(z); waiting += z[0].length; emit(true); await (slow ? enc.flush() : soon(enc.flush())); if (failed) throw failed; if (!out.size.length) return null; await store.close();
-      out.info.asc = asc || new Uint8Array([(2 << 3) | (RATES.indexOf(rate) >> 1), ((RATES.indexOf(rate) & 1) << 7) | (ch << 3)]);
+      out.info.asc = goodAsc(asc, rate, ch); if (!(await heardBack(out, at, store, loud, skip, real))) throw new Error('silent');
       const total = out.size.length * per; return { track: out, at, blob: new Blob(store.parts), base: 0, drop: () => store.drop(), times: { scale: rate, dur: new Array(out.size.length).fill(per), ctts: null, start: begin + o.t0, skip, length: Math.min(real, total - skip) * HZ / rate, total } };
     } catch (e) { store.drop(); if (e?.code === 'cancelled' || e?.code === 'space') throw e; console.warn('sound', e); return null; }
     finally { for (const c of [dec, enc]) if (c && c.state !== 'closed') c.close(); }
@@ -1426,7 +1456,7 @@ const Engine = (() => {
   async function pickConfig(p) { for (const c of configs(p)) try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { } return null; }
   async function canEncode(o) {
     if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return { ok: false, why: 'browser' };
-    if (!o.soft) { let ok = false; try { ok = (await VideoDecoder.isConfigSupported(decoderConfig(o))).supported; } catch { } if (!ok) { o.soft = softVideo(o); if (!o.soft) return { ok: false, why: 'decode' }; } }
+    if (!o.soft) { let ok = false; if (!(o.codec === 'h265' && o.depth > 10)) try { ok = (await VideoDecoder.isConfigSupported(decoderConfig(o))).supported; } catch { } /* 12 bits: browsers say yes and then give up */ if (!ok) { o.soft = softVideo(o); if (!o.soft) return { ok: false, why: 'decode' }; } }
     const p = plan(o); if (await pickConfig(p) || await pickConfig({ ...p, w: even(p.w / 2), h: even(p.h / 2) })) return { ok: true };
     return { ok: false, why: 'encode' };
   }
@@ -1701,7 +1731,7 @@ const Engine = (() => {
     } catch (e) { store.drop(); throw e; } finally { l.end(); }
   }
 
-  return { open, sound, hold, Kept, left: () => Temp.sweep(), Soft, nameOf, still, shown, cut, cutStart, cutBytes, plan, canEncode, make, Problem };
+  return { open, sound, hold, Kept, left: async () => { const l = await Temp.sweep(); for (const m of l) if (m.type === 'video/mp4') try { m.blob = await mend(m.blob); } catch { } return l; }, Soft, nameOf, still, shown, cut, cutStart, cutBytes, plan, canEncode, make, Problem };
 })();
 
 /* Pictures: finds out what a file is by its content, reads it with the browser or with codecs.wasm, crops, resizes and writes JPEG or PNG
@@ -1977,7 +2007,7 @@ const Photo = (() => {
     const jobs = new Set(), speed = {}; let lock = null, wants = 0, timer = 0, was = 0, shown = null, back = 0, away = false; // speed: how much faster than the usual cost this device is, for each kind of work
     const awake = async () => { if ((!jobs.size && !wants) || lock || document.hidden || !navigator.wakeLock) return; lock = 'wait'; try { const l = await navigator.wakeLock.request('screen'); lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); if (!jobs.size && !wants) l.release().catch(() => { }); } catch { lock = null; } };
     const sleep = () => { if (!jobs.size && !wants && lock?.release) lock.release().catch(() => { }); };
-    const note = () => { try { if (document.hidden && jobs.size) sessionStorage.setItem('work', JSON.stringify([...jobs].map(j => [j.name, j.size]))); else sessionStorage.removeItem('work'); } catch { } }; // read again if the phone throws the page away
+    const note = () => { document.body.classList.toggle('working', jobs.size > 0); try { if (document.hidden && jobs.size) sessionStorage.setItem('work', JSON.stringify([...jobs].map(j => [j.name, j.size]))); else sessionStorage.removeItem('work'); } catch { } }; // read again if the phone throws the page away
     const rateOf = j => { const [t0, p0] = j.seen[0] || [0, 0], dt = j.t - t0, dp = j.p - p0; return dt >= 2.5 && dp > 0 ? dp / dt : j.rate; };
     const words = (s, all = jobs.size > 1) => { s = Math.round(s); if (s < 2) return 'ใกล้เสร็จแล้ว'; const m = Math.floor(s / 60), two = v => String(v).padStart(2, '0'); return (all ? 'ทุกไฟล์' : '') + 'เหลืออีกประมาณ ' + (s < 60 ? s + ' วินาที' : s < 3600 ? m + ':' + two(s % 60) + ' นาที' : Math.floor(m / 60) + ':' + two(m % 60) + ':' + two(s % 60) + ' ชั่วโมง'); };
     function tick() {
@@ -2019,7 +2049,13 @@ const Photo = (() => {
   const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // the share sheet reads the whole file into memory, so big files take the download way there: it copies piece by piece, into the Files app
   const SHARE_MAX = 250e6, onHome = apple && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
-  async function save(list, say, btn) { // list: [{ blob, name, key }]
+  // a page on the Home Screen gets iPhone's own preview instead of a download, and that does not say what to do there
+  function steps(btn, say, go) {
+    btn.parentNode.querySelector('.steps')?.remove(); const b = h('button', { type: 'button', className: 'main', textContent: 'ไปต่อ' }), box = h('div', { className: 'steps' }, h('p', { textContent: 'ในหน้าถัดไป' }), h('ol', {}, h('li', { innerHTML: 'แตะ <b>More…</b>' }), h('li', { innerHTML: 'เลือก <b>Save to Files</b> (บันทึกไปยังไฟล์)' }), h('li', { textContent: 'บันทึกเสร็จแล้ว แตะลูกศรซ้ายล่างเพื่อกลับ' })), b);
+    btn.hidden = true; say.textContent = ''; btn.after(box); box.scrollIntoView({ block: 'nearest' }); b.onclick = () => { box.remove(); btn.hidden = false; go(); };
+  }
+  async function save(list, say, btn, told) { // list: [{ blob, name, key }]
+    if (!told && onHome && list.some(f => f.blob.size > SHARE_MAX)) return steps(btn, say, () => save(list, say, btn, true));
     btn.disabled = true; say.className = 'say'; say.textContent = ''; const all = list.reduce((s, f) => s + f.blob.size, 0), big = all > 100e6, note = stay(), free = big ? Work.hold() : null, done = () => { free?.(); note.remove(); }; let wait = 0; if (big) say.after(note);
     try {
       if (inClaude) {
@@ -2031,7 +2067,7 @@ const Photo = (() => {
         if (files && navigator.canShare?.({ files })) try { await navigator.share({ files }); shared = true; for (const f of list) mark(f, { saved: 1 }); } catch (e) { if (e?.name === 'AbortError') throw e; }
         if (!shared) for (const f of list) { mark(f, { sent: Date.now() }); const u = URL.createObjectURL(f.blob.type === type(f) ? f.blob : f.blob.slice(0, f.blob.size, type(f))), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3600000); if (list.length > 1) await new Promise(r => setTimeout(r, 500)); }
         if (!shared) wait = Math.max(10, all / 50e6) * 1000; // the browser copies the file by itself and does not tell when it is done
-        if (!shared && apple) { say.textContent = 'ดูที่แอปไฟล์ ในโฟลเดอร์ดาวน์โหลด'; return true; }
+        if (!shared && apple) { say.textContent = onHome ? '' : 'ดูที่แอปไฟล์ ในโฟลเดอร์ดาวน์โหลด'; return true; }
       }
       say.textContent = 'ส่งไปบันทึกแล้ว'; return true;
     } catch (e) { say.className = 'say bad'; say.textContent = e?.name === 'AbortError' ? SAVE_ERR.declined : SAVE_ERR[e?.code] || 'บันทึกไม่ได้ เปิดในเบราว์เซอร์แทน'; }
@@ -2107,9 +2143,7 @@ const Photo = (() => {
         }); } catch (e) { if (c.gone) return; console.error(e); c.mark.textContent = '!'; c.failed = true; if (e?.code !== 'left') box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); else { const parts = [...box.childNodes]; halted(box, () => { box.replaceChildren(...parts); bar.style.width = 0; text.textContent = mb(file.size); c.mark.textContent = ''; c.failed = false; begin(); }); } all(); }
         finally { Work.end(mine); }
       }); };
-      if (onHome && file.size > SHARE_MAX) { // a page on the Home Screen can only save through the share sheet
-        const go = h('a', { className: 'main', href: 'x-safari-' + location.href, textContent: 'เปิดใน Safari' }), stay = h('button', { type: 'button', textContent: 'ทำต่อที่นี่' }), ask = h('div', { className: 'wait ask' }, h('p', { textContent: 'ไฟล์ใหญ่บันทึกได้เฉพาะใน Safari' }), go, stay); box.replaceWith(ask); stay.onclick = () => { ask.replaceWith(box); begin(); };
-      } else begin();
+      begin();
     }
     if (first) { show(first); scrollTo(0, 0); }
   }
@@ -2276,7 +2310,7 @@ const Photo = (() => {
     else Engine.canEncode(o).then(k => { S.stills = k.why !== 'browser' && k.why !== 'decode'; look(0); if (k.ok) return; weak = true; if (S.ratio != null) { ratios.mark(null); setCrop(null); } S.ratio = null; S.cap = 0; S.avc = false; tune(); refresh(); });
   }
   const cover = (to, from) => { const fw = from.naturalWidth || from.width, fh = from.naturalHeight || from.height, k = Math.max(to.width / fw, to.height / fh), w = fw * k, ht = fh * k; to.getContext('2d').drawImage(from, (to.width - w) / 2, (to.height - ht) / 2, w, ht); };
-  function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2; b.disabled = busy; b.textContent = todo ? 'แปลงทุกไฟล์' : 'บันทึกทุกไฟล์'; }
+  function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2 || (!todo && onHome && clips.reduce((n, k) => n + (k.file?.()?.blob.size || 0), 0) > SHARE_MAX); b.disabled = busy; b.textContent = todo ? 'แปลงทุกไฟล์' : 'บันทึกทุกไฟล์'; }
   // every file at once: first make what still has to be made, then save them all
   async function together(btn, say) { const todo = clips.filter(k => k.pending?.()); if (todo.length) return void todo.forEach(k => k.run()); await save(clips.map(k => k.file?.()).filter(Boolean), say, btn); all(); }
 
@@ -2292,7 +2326,7 @@ const Photo = (() => {
   addEventListener('drop', e => { e.preventDefault(); over(false); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
 }
 </script>
-<style>#fresh{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;background:var(--ink);color:var(--bg);border-color:var(--ink)}</style>
+<style>.working #fresh{display:none}#fresh{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;background:var(--ink);color:var(--bg);border-color:var(--ink)}</style>
 <button id="fresh" type="button" hidden>มีเวอร์ชันใหม่ แตะเพื่อโหลด</button>
 <script>
 { // a copy opened from the Home Screen can stay on an old version, so compare it with the page that is live now
