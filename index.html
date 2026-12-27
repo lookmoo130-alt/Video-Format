@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227063528">
+<meta name="build" content="20261227071534">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -577,10 +577,80 @@ const Engine = (() => {
       full('esds', 0, 0, d(3, u16(0), u8(0), d(4, u8(aac ? 0x40 : s.oti || (s.rate >= 32000 ? 0x6b : 0x69), 0x15, 0, 0, 0), u32(0), u32(0), asc), d(6, u8(2)))));
   }
 
+  /* ---------- subtitles: text lines from any reader, written as switchable tracks of the MP4 (3GPP timed text, the kind Apple's players know) ----------
+     A track is { lang, tag, name, on, forced, cues: [{ a, b, text, styl: [[from, to, face]] }] }; times are 90 kHz on the same clock as the pictures. */
+  const Subs = (() => {
+    const TERM = Object.fromEntries('alb:sqi arm:hye baq:eus bur:mya chi:zho cze:ces dut:nld fre:fra geo:kat ger:deu gre:ell ice:isl mac:mkd mao:mri may:msa per:fas rum:ron slo:slk tib:bod wel:cym'.split(' ').map(s => s.split(':')));
+    const TWO = Object.fromEntries('af:afr am:amh ar:ara az:aze be:bel bg:bul bn:ben bs:bos ca:cat cs:ces cy:cym da:dan de:deu el:ell en:eng es:spa et:est eu:eus fa:fas fi:fin fil:fil fr:fra ga:gle gl:glg gu:guj he:heb hi:hin hr:hrv hu:hun hy:hye id:ind is:isl it:ita ja:jpn ka:kat kk:kaz km:khm kn:kan ko:kor lo:lao lt:lit lv:lav mk:mkd ml:mal mn:mon mr:mar ms:msa my:mya nb:nob ne:nep nl:nld nn:nno no:nor pa:pan pl:pol pt:por ro:ron ru:rus si:sin sk:slk sl:slv sq:sqi sr:srp sv:swe sw:swa ta:tam te:tel th:tha tl:tgl tr:tur uk:ukr ur:urd uz:uzb vi:vie zh:zho yue:yue'.split(' ').map(s => s.split(':')));
+    const MAC = 'eng fra deu ita nld swe spa dan por nor heb jpn ara fin ell isl mlt tur hrv zho urd hin tha kor lit pol hun est lav sme fao fas rus zho'.split(' '); // the older numbers QuickTime files carry
+    const three = (code, tag) => { const c = (code || '').toLowerCase().split('-')[0], t = TWO[(tag || '').toLowerCase().split('-')[0]]; const l = TERM[c] || (c.length === 3 ? c : TWO[c]); return (l && l !== 'und' ? l : t) || (/^[a-z]{3}$/.test(l || '') ? l : 'und'); };
+    // UTF-8, or the old Thai coding where a file was made without it
+    const strict = new TextDecoder('utf-8', { fatal: true }), decode = d => { try { return strict.decode(d); } catch { return new TextDecoder('windows-874').decode(d); } };
+    const tidy = (text, styl) => { // line ends and blanks at both ends go; the marks for bold and italic move along
+      let o = '', map = new Uint32Array(text.length + 1); for (let i = 0; i < text.length; i++) { map[i] = o.length; if (text[i] !== '\r' && text[i] !== '\0') o += text[i]; } map[text.length] = o.length;
+      const head = o.length - o.trimStart().length, t = o.trim(); return { text: t, styl: styl.map(([a, b, f]) => [Math.max(0, map[a] - head), Math.min(t.length, map[b] - head), f]).filter(s => s[1] > s[0] && s[2]) };
+    };
+    const FACE = { b: 1, i: 2, u: 4 }, ENT = { amp: '&', lt: '<', gt: '>', nbsp: '\xa0', quot: '"', apos: "'", lrm: '\u200e', rlm: '\u200f' };
+    // SubRip and WebVTT: a few tags count, the others are taken out
+    function tagged(s, vtt) {
+      const styl = [], open = {}; let o = '', p = 0; for (const m of s.matchAll(vtt ? /<\/?[^<>\n]*>/g : /<\/?(?:[biu]|font|s|c|span|em|strong)\b[^<>\n]*>|\{\\[^{}\n]*\}/gi)) { o += s.slice(p, m.index); p = m.index + m[0].length; const t = m[0].match(/^<(\/?)([biu])(?=[\s.>])/i); if (!t) continue; const k = t[2].toLowerCase(); if (!t[1]) open[k] ??= o.length; else if (open[k] != null) { styl.push([open[k], o.length, FACE[k]]); delete open[k]; } }
+      o += s.slice(p); for (const k in open) styl.push([open[k], o.length, FACE[k]]);
+      if (!vtt || !o.includes('&')) return tidy(o, styl); const at = []; let q = 0, r = ''; for (const m of o.matchAll(/&(#x?[0-9a-f]+|\w+);/gi)) { const v = m[1][0] === '#' ? String.fromCodePoint(Math.min(0x10ffff, parseInt(m[1].replace(/^#x?/i, ''), /^#x/i.test(m[1]) ? 16 : 10) || 32)) : ENT[m[1].toLowerCase()]; if (v == null) continue; r += o.slice(q, m.index) + v; q = m.index + m[0].length; at.push([q, m[0].length - v.length]); } r += o.slice(q);
+      const move = x => x - at.reduce((n, [e, d]) => n + (x >= e ? d : 0), 0); return tidy(r, styl.map(([a, b, f]) => [move(a), move(b), f]));
+    }
+    // ASS and SSA: the line as plain text, with bold, italic and underline; drawings are not text
+    function ass(s) {
+      const styl = [], open = {}; let o = '', draw = false; const flip = (k, on) => { if (on) open[k] ??= o.length; else if (open[k] != null) { styl.push([open[k], o.length, FACE[k]]); delete open[k]; } };
+      for (const part of s.split(/(\{[^}]*\})/)) { if (part[0] === '{' && part.endsWith('}')) { for (const [, k, v] of part.matchAll(/\\(p|b|i|u|r)(-?\d+)?(?![a-z(])/g)) { if (k === 'p') draw = +v > 0; else if (k === 'r') for (const f of 'biu') flip(f, false); else flip(k, k === 'b' ? +v === 1 || +v >= 600 : +v > 0); } } else if (!draw) o += part.replace(/\\[Nn]/g, '\n').replace(/\\h/g, ' '); }
+      for (const k in open) flip(k, false); return tidy(o, styl);
+    }
+    const line = (kind, d) => { let s = decode(d); if (kind === 'ass') { let p = 0; for (let i = 0; i < 8 && p >= 0; i++) p = s.indexOf(',', p) + 1 || -1; return p < 0 ? { text: '', styl: [] } : ass(s.slice(p)); } if (kind === 'webm') s = s.replace(/^[^\n]*\n[^\n]*\n/, ''); return tagged(s, kind !== 'srt'); };
+    function mp4line(name, d) { // one sample of a text track in MP4 or MOV
+      const n16 = p => (d[p] << 8) | d[p + 1], n32 = p => n16(p) * 65536 + n16(p + 2), name4 = p => String.fromCharCode(...d.subarray(p, p + 4));
+      if (name === 'wvtt') { const out = []; for (let p = 0; p + 8 <= d.length;) { const n = n32(p); if (n < 8) break; if (name4(p + 4) === 'vttc') for (let q = p + 8; q + 8 <= p + n;) { const m = n32(q); if (m < 8) break; if (name4(q + 4) === 'payl') out.push(tagged(decode(d.subarray(q + 8, q + m)), true)); q += m; } p += n; } return join(out); }
+      if (d.length < 3) return { text: '', styl: [] }; const n = n16(0), raw = d.subarray(2, 2 + n), wide = raw[0] === 0xfe && raw[1] === 0xff, s = wide ? new TextDecoder('utf-16be').decode(raw) : decode(raw), styl = [];
+      const at = [...s].reduce((l, c) => (l.push(l[l.length - 1] + c.length), l), [0]); for (let p = 2 + n; p + 8 <= d.length;) { const z = n32(p); if (z < 8) break; if (name4(p + 4) === 'styl') for (let i = 0, c = n16(p + 8); i < c && p + 10 + i * 12 + 12 <= d.length; i++) { const q = p + 10 + i * 12; styl.push([at[n16(q)] ?? s.length, at[n16(q + 2)] ?? s.length, d[q + 6] & 7]); } p += z; }
+      return tidy(s, styl);
+    }
+    const join = list => { let text = ''; const styl = []; for (const c of list) { if (!c.text) continue; if (text) text += '\n'; for (const [a, b, f] of c.styl) styl.push([a + text.length, b + text.length, f]); text += c.text; } return { text, styl }; };
+
+    // what shows from `a` to `b` of the clock the cues are on: samples that follow each other without a gap, lines that overlap together
+    function samples(t, a, b) {
+      const on = t.cues.filter(c => c.text && c.b > a && c.a < b && c.b > c.a).map((c, i) => ({ ...c, i, a: Math.round(Math.max(a, c.a) - a), b: Math.round(Math.min(b, c.b) - a) })).filter(c => c.b > c.a).sort((x, y) => x.a - y.a || x.i - y.i), end = Math.round(b - a), edges = [...new Set([0, end, ...on.flatMap(c => [c.a, c.b])])].sort((x, y) => x - y), size = [], dur = [], data = []; let live = [], n = 0, was = null;
+      if (!on.length) return null; const enc = new TextEncoder();
+      for (let k = 0; k + 1 < edges.length; k++) {
+        const now = edges[k]; live = live.filter(c => c.b > now); while (n < on.length && on[n].a <= now) live.push(on[n++]); const seen = new Set(), { text, styl } = join(live.filter(c => !seen.has(c.text) && seen.add(c.text))), id = text + '|' + styl.join();
+        if (id === was) { dur[dur.length - 1] += edges[k + 1] - now; continue; } was = id; let raw = enc.encode(text); if (raw.length > 60000) raw = raw.subarray(0, 0);
+        const spot = i => [...text.slice(0, i)].length, cut = [...new Set(styl.flatMap(s => [s[0], s[1]]))].sort((x, y) => x - y), list = []; for (let i = 0; i + 1 < cut.length; i++) { const f = styl.reduce((v, s) => s[0] <= cut[i] && s[1] >= cut[i + 1] ? v | s[2] : v, 0); if (f) list.push(concat([u16(spot(cut[i])), u16(spot(cut[i + 1])), u16(1), u8(f, t.font || 18), u8(255, 255, 255, 255)])); }
+        const bytes = concat([u16(raw.length), raw, ...(list.length && raw.length ? [box('styl', u16(list.length), ...list)] : [])]); data.push(bytes); size.push(bytes.length); dur.push(edges[k + 1] - now);
+      }
+      return { size, dur, data, total: end };
+    }
+    // the tracks for writeMp4: `ready` holds the bytes, `trak` makes the box once their place in the file is known
+    function tracks(subs, a, b, first, before) {
+      const v = first.track.info, r = v.sar, w0 = Math.round(v.w * (r && r[0] && r[1] ? r[0] / r[1] : 1)), side = (v.rot || 0) % 180, w = side ? v.h : w0, h = side ? w0 : v.h, tall = Math.min(h, Math.max(48, Math.round(h * 0.2))), font = Math.max(12, Math.min(200, Math.round(h * 0.05))), out = []; let set = false;
+      for (const t of subs || []) { const s = samples({ ...t, font }, a, b); if (s) { const on = t.on && !set; set ||= on; out.push({ t, s, on }); } } if (set) for (const x of out) x.t = { ...x.t, forced: x.t.forced && x.on }; // some players would take a forced track over the source's own choice
+      let at = 0; for (const x of out) { x.at = at; at += x.s.size.reduce((p, q) => p + q, 0); }
+      return { bytes: concat([zero(0), ...out.flatMap(x => x.s.data)]), traks: base => out.map(({ t, s, on, at }, k) => {
+        const code = t.lang.split('').reduce((n, c) => n * 32 + (c.charCodeAt(0) - 96), 0), stts = runs(s.dur), name = new TextEncoder().encode(t.name || ''), flags = t.forced ? 0xc0000000 : 0;
+        return box('trak', full('tkhd', 0, on ? 3 : 2, u32(0), u32(0), u32(before + k + 1), u32(0), u32(s.total), zero(8), u16(0xffff), u16(2), u16(0), u16(0), words([ONE, 0, 0, 0, ONE, 0, 0, (h - tall) * ONE, 0x40000000]), u32(w * ONE), u32(tall * ONE)),
+          box('edts', full('elst', 0, 0, u32(1), u32(s.total), u32(0), u32(ONE))),
+          box('mdia', full('mdhd', 0, 0, u32(0), u32(0), u32(HZ), u32(s.total), u16(code), u16(0)), ...(t.tag ? [full('elng', 0, 0, str(t.tag + '\0'))] : []), full('hdlr', 0, 0, u32(0), str('sbtl'), zero(12), name.length ? name : str('SubtitleHandler'), u8(0)),
+            box('minf', full('nmhd', 0, 0), box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
+              box('stbl', full('stsd', 0, 0, u32(1), box('tx3g', zero(6), u16(1), u32(flags), u8(1, 0xff), zero(4), u16(0), u16(0), u16(tall), u16(w), u16(0), u16(0), u16(1), u8(0, font), u8(255, 255, 255, 255), box('ftab', u16(1), u16(1), u8(10), str('Sans-Serif')))),
+                full('stts', 0, 0, u32(stts.length / 2), words(stts)), full('stsc', 0, 0, u32(1), u32(1), u32(s.size.length), u32(1)), full('stsz', 0, 0, u32(0), u32(s.size.length), words(s.size)), full('stco', 0, 0, u32(1), u32(base + at))))),
+          ...(name.length ? [box('udta', box('name', name))] : []));
+      }) };
+    }
+    const weigh = (subs, a = -Infinity, b = Infinity) => (subs || []).reduce((n, t) => n + 700 + t.cues.reduce((m, c) => m + (c.b > a && c.a < b ? c.text.length * 3 + 30 : 0), 0), 0);
+    const moved = (subs, by) => subs && subs.map(t => ({ ...t, cues: t.cues.map(c => ({ ...c, a: c.a - by, b: c.b - by })) }));
+    return { MAC, three, line, mp4line, tracks, weigh, moved };
+  })();
+
   // tracks: [{track, times, at[], size[]}] — `at` is the position inside mdat
-  function writeMp4(list, store, t0 = Math.min(...list.map(x => x.times.start)), more = null) {
+  function writeMp4(list, store, t0 = Math.min(...list.map(x => x.times.start)), more = null, subs = null) { // subs: on the same clock as the times in the list
     const whole = Math.max(...list.map(x => x.times.start - t0 + x.times.length));
-    const big = store.size > 0xffffffff - 64e6;
+    const big = store.size > 0xffffffff - 64e6, lines = list[0].track.kind === 'video' && subs?.length ? Subs.tracks(subs, t0, t0 + whole, list[0], list.length) : { bytes: zero(0), traks: () => [] }; // the lines go first, so players have them all from the start
     const build = base => {
       const traks = list.map(({ track: t, times: m, at }, k) => {
         const chunkAt = [], perChunk = []; let n = 0;
@@ -602,8 +672,8 @@ const Engine = (() => {
                 big ? full('co64', 0, 0, u32(chunkAt.length), ...chunkAt.map(u64)) : full('stco', 0, 0, u32(chunkAt.length), words(chunkAt))))));
       });
       return concat([list[0].track.kind === 'audio' ? box('ftyp', str('M4A '), u32(512), str('M4A '), str('isom'), str('iso2'), str('mp42')) : box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str(list[0].track.codec === 'h264' ? 'avc1' : 'hvc1'), str('mp41')),
-      box('moov', full('mvhd', 0, 0, u32(0), u32(0), u32(HZ), u32(Math.round(whole)), u32(0x10000), u16(0x100), zero(10), MATRIX, zero(24), u32(list.length + 1)), ...traks, ...(more ? [more] : [])),
-      big ? concat([u32(1), str('mdat'), u64(store.size + 16)]) : concat([u32(store.size + 8), str('mdat')])]);
+      box('moov', full('mvhd', 0, 0, u32(0), u32(0), u32(HZ), u32(Math.round(whole)), u32(0x10000), u16(0x100), zero(10), MATRIX, zero(24), u32(list.length + lines.traks(0).length + 1)), ...traks, ...lines.traks(base - lines.bytes.length), ...(more ? [more] : [])),
+      big ? concat([u32(1), str('mdat'), u64(store.size + lines.bytes.length + 16)]) : concat([u32(store.size + lines.bytes.length + 8), str('mdat')]), lines.bytes]);
     };
     const head = build(build(0).length); // index first, so playback starts before the whole file has loaded
     return { head, blob: new Blob([head, ...store.parts], { type: 'video/mp4' }), seconds: whole / HZ, base: head.length, t0 };
@@ -627,7 +697,7 @@ const Engine = (() => {
     const part = (a, b) => ({ ...hooks, progress: v => hooks.progress?.(a + (b - a) * v) }); let r;
     try {
       r = await softOpen(file, part(0, 0.5)); if (!r) throw new Problem('no-video'); if (r.sound) return { kind: 'sound', sound: await openSound(r.sound, hooks), outputs: [] };
-      const n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes }; return { kind: 'old', outputs: [await finish(r.source, r.list, 'old', n, part(0.5, 1))], notes: n };
+      const n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes, badSubs: why?.lines?.badSubs }; return { kind: 'old', outputs: [await finish({ ...r.source, subs: why?.lines?.subs }, r.list, 'old', n, part(0.5, 1))], notes: n };
     } catch (e) { const x = e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; throw !why || ['cancelled', 'memory', 'space', 'codecs', 'video-codec', 'no-decode'].includes(x?.code) ? x : why; }
   }
   // sound that the readers here do not know is read by the module, beside the pictures they do know
@@ -638,7 +708,7 @@ const Engine = (() => {
     if (known) {
       const part = (a, b) => ({ cancelled, progress: v => progress(a + (b - a) * v) }), r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, part(0, 0.5)).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
       if (r.list.length === 1) { const x = await addSound(file, n, { cancelled }); if (x) { r.list.push(x); const src = r.source ||= { blob: file, base: 0 }, d = src.drop; src.drop = () => { d?.(); x.drop(); }; r.same = false; } }
-      const o = await finish(r.source || { blob: file, base: 0 }, r.list, known, n, part(0.5, 1), r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
+      const o = await finish({ ...(r.source || { blob: file, base: 0 }), subs: r.subs }, r.list, known, n, part(0.5, 1), r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
     }
     const old = magic(0x30, 0x26, 0xb2, 0x75) ? 'WMV' : magic(0, 0, 1, 0xba) || magic(0, 0, 1, 0xb3) ? 'MPEG' : first.startsWith('.RMF') ? 'RealMedia' : first.startsWith('OggS') ? 'Ogg' : null; if (old) throw new Problem('old', old);
     const stride = findStride(head);
@@ -697,18 +767,20 @@ const Engine = (() => {
     if (codec === 'mpa') return mpa(d, 0)?.samples ?? 1152; if (codec === 'ac-3') return 1536; return 0;
   }
 
+  const inflate = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+
   /* ---------- Matroska and WebM ---------- */
   async function openMkv(file, { progress = () => { }, cancelled = () => false }) {
     const R = new Reader(file, 4 << 20), end = file.size, uint = d => { let v = 0; for (const b of d) v = v * 256 + b; return v; }, flt = d => { const v = new DataView(d.buffer, d.byteOffset, d.length); return d.length === 4 ? v.getFloat32(0) : d.length === 8 ? v.getFloat64(0) : 0; };
     const vint = (d, p, keep) => { const b = d[p]; if (!b) return null; let n = 1; while (!(b & (0x80 >> (n - 1)))) n++; if (p + n > d.length) return null; let v = keep ? b : b & (0xff >> n), ones = (b & (0xff >> n)) === 0xff >> n; for (let i = 1; i < n; i++) { v = v * 256 + d[p + i]; ones &&= d[p + i] === 255; } return { v, n, open: ones }; };
     const kids = d => { const o = []; for (let p = 0; p < d.length;) { const id = vint(d, p, true); if (!id) break; const s = vint(d, p + id.n); if (!s) break; p += id.n + s.n; o.push([id.v, d.subarray(p, p + s.v)]); p += s.v; } return o; };
     const pick = (list, id) => list.find(e => e[0] === id)?.[1], num = (list, id, other) => { const d = pick(list, id); return d ? uint(d) : other; };
-    let scale = 1e6, cluster = 0, group = null, short = false, seen = 0; const tracks = new Map(), bad = { v: [], a: [] };
+    let scale = 1e6, cluster = 0, group = null, short = false, seen = 0; const tracks = new Map(), bad = { v: [], a: [], s: 0 }, subs = [], TEXT = { 'S_TEXT/UTF8': 'srt', 'S_TEXT/ASCII': 'srt', 'S_TEXT/ASS': 'ass', 'S_TEXT/SSA': 'ass', S_ASS: 'ass', S_SSA: 'ass', 'S_TEXT/WEBVTT': 'vtt', 'D_WEBVTT/SUBTITLES': 'webm', 'D_WEBVTT/CAPTIONS': 'webm' };
     const VID = { 'V_MPEG4/ISO/AVC': H264, 'V_MPEGH/ISO/HEVC': H265, V_VP8: 'vp8', V_VP9: 'vp9', V_AV1: 'av1' }, NAME = { 'V_MS/VFW/FOURCC': 'VFW', V_MPEG2: 'MPEG-2', V_MPEG1: 'MPEG-1' };
     const setup = d => {
       for (const [id, e] of kids(d)) {
-        if (id !== 0xae) continue; const k = kids(e), type = num(k, 0x83), name = new TextDecoder().decode(pick(k, 0x86) || new Uint8Array()).replace(/\0+$/, ''), priv = pick(k, 0x63a2)?.slice(), no = num(k, 0xd7); let prefix = null, sealed = false;
-        for (const [, enc] of kids(pick(k, 0x6d80) || new Uint8Array())) { const c = kids(enc), z = pick(c, 0x5034); if (z) { const q = kids(z); if (num(q, 0x4254, 0) === 3) prefix = pick(q, 0x4255)?.slice(); else sealed = true; } else if (pick(c, 0x5035)) sealed = true; }
+        if (id !== 0xae) continue; const k = kids(e), type = num(k, 0x83), name = new TextDecoder().decode(pick(k, 0x86) || new Uint8Array()).replace(/\0+$/, ''), priv = pick(k, 0x63a2)?.slice(), no = num(k, 0xd7); let prefix = null, sealed = false, zip = false;
+        for (const [, enc] of kids(pick(k, 0x6d80) || new Uint8Array())) { const c = kids(enc), z = pick(c, 0x5034); if (z) { const q = kids(z); if (num(q, 0x4254, 0) === 3) prefix = pick(q, 0x4255)?.slice(); else if (type === 17 && !num(q, 0x4254, 0) && num(c, 0x5032, 1) & 1) zip = true; else sealed = true; } else if (pick(c, 0x5035)) sealed = true; }
         let t = null;
         if (type === 1) {
           const v = kids(pick(k, 0xe0) || new Uint8Array()), w = num(v, 0xb0, 0), h = num(v, 0xba, 0), dw = num(v, 0x54b0, w), dh = num(v, 0x54ba, h), codec = VID[name];
@@ -721,6 +793,10 @@ const Engine = (() => {
           if (!codec || sealed) { bad.a.push(name.replace(/^A_/, '')); continue; }
           const info = codec === 'aac' ? (priv?.length > 1 ? aacInfo(priv) : aacInfo(new Uint8Array([(2 << 3) | (RATES.indexOf(rate) >> 1), ((RATES.indexOf(rate) & 1) << 7) | (ch << 3)]))) : { rate: codec === 'opus' ? 48000 : rate, ch, layer: name.endsWith('L2') ? 2 : 3 };
           t = newTrack('audio', codec, info); t.priv = priv; if (codec === 'pcm') t.pcm = (name.endsWith('IEEE') ? 'f' : bits === 8 ? 'u' : 's') + bits + (name.endsWith('BIG') ? 'be' : 'le');
+        }
+        else if (type === 17) {
+          if (!TEXT[name] || sealed) { bad.s++; continue; } const word = id => decodeURIComponent(escape(String.fromCharCode(...(pick(k, id) || [])))).replace(/\0+$/, ''); let title = ''; try { title = word(0x536e); } catch { } const tag = word(0x22b59d);
+          const s = { kind: TEXT[name], prefix, zip, lang: Subs.three(word(0x22b59c) || (tag ? '' : 'eng'), tag), tag, name: title, on: !!num(k, 0x88, 1), forced: !!num(k, 0x55aa, 0), raw: [], cues: [] }; subs.push(s); tracks.set(no, { kind: 'sub', sub: s, size: [] }); continue;
         }
         if (t) { t.at = []; t.prefix = prefix; t.on = num(k, 0x88, 1); tracks.set(no, t); }
       }
@@ -739,6 +815,7 @@ const Engine = (() => {
       }
       let first = true; for (const s of sizes) {
         if (s <= 0) continue; if (p + q + s > end) { short = true; return; }
+        if (t.sub) { if (s < 1e6) { const c = { a: pts, b: null, raw: (await R.get(p + q, s)).slice() }; t.sub.raw.push(c); if (group) group.cue = c; } q += s; continue; }
         t.at.push(p + q); t.size.push(s); t.bytes += s; t.key.push(t.kind === 'audio' || (key ?? !!(flags & 0x80))); t.pts.push(first ? pts : null);
         if (t.kind === 'audio') { const lead = await R.get(p + q, Math.min(8, s)); t.dts.push(packetSamples(t.codec, lead, t.info)); } else t.dts.push(pts);
         if (t.peek === undefined && t.kind === 'video') t.peek = (await R.get(p + q, Math.min(64, s))).slice(); q += s; first = false; if (group) group.push(t);
@@ -753,11 +830,15 @@ const Engine = (() => {
       if (s.open) { p = body; continue; }
       if (id.v === 0x1549a966) scale = num(kids(await read(file, body, whole)), 0x2ad7b1, 1e6); else if (id.v === 0x1654ae6b) { if (!tracks.size) setup(await read(file, body, whole)); }
       else if (id.v === 0xe7) { cluster = uint(await R.get(body, s.v)); group = null; } else if (id.v === 0xa3) { group = null; await block(body, s.v); } else if (id.v === 0xa1) await block(body, s.v, true);
-      else if (id.v === 0xfb && group) for (const t of group) t.key[t.key.length - 1] = t.kind === 'audio';
+      else if (id.v === 0x9b && group) group.last = uint(await R.get(body, s.v)); else if (id.v === 0xfb && group) for (const t of group) t.key[t.key.length - 1] = t.kind === 'audio';
+      if (group?.cue && group.last != null) group.cue.b = group.cue.a + Math.round(group.last * scale * 9e-5);
       if (whole > end) { short = true; break; }
       p = whole;
     }
-    return settle([...tracks.values()], { bad, short });
+    for (const s of subs) { // the lines are few and small, so they are read whole
+      const all = s.raw.sort((x, y) => x.a - y.a); for (let i = 0; i < all.length; i++) { const c = all[i]; let d = c.raw; try { if (s.zip) d = await inflate(d); if (s.prefix) d = concat([s.prefix, d]); } catch { continue; } const e = Subs.line(s.kind, d); if (e.text) s.cues.push({ a: c.a, b: c.b ?? Math.min(c.a + 5 * HZ, all[i + 1]?.a ?? Infinity), ...e }); } delete s.raw;
+    }
+    const lines = { subs: subs.filter(s => s.cues.length), badSubs: bad.s }; try { const r = settle([...tracks.values()].filter(t => !t.sub), { bad, short }); return { ...r, subs: lines.subs, notes: { ...r.notes, badSubs: bad.s } }; } catch (e) { e.lines = lines; throw e; }
   }
 
   /* ---------- FLV ---------- */
@@ -1073,13 +1154,19 @@ const Engine = (() => {
     const kids = (d, from = 0) => { const o = []; for (let p = from; p + 8 <= d.length;) { const n = u(d, p); if (n < 8) break; o.push([tag(d, p + 4), d.subarray(p + 8, p + n), d.subarray(p, p + n)]); p += n; } return o; };
     const at = (d, ...path) => path.reduce((x, k) => x && kids(x).find(e => e[0] === k)?.[1], d);
     const table = (d, n, step, get, from = 8) => { const o = new Array(n); for (let i = 0; i < n; i++) o[i] = get(d, from + i * step); return o; };
-    const mvhd = at(moov, 'mvhd'); if (!mvhd) throw new Problem('mp4-broken'); const mvScale = u(mvhd, mvhd[0] ? 20 : 12), badAudio = [], badVideo = [], tracks = [], trex = new Map();
+    const mvhd = at(moov, 'mvhd'); if (!mvhd) throw new Problem('mp4-broken'); const mvScale = u(mvhd, mvhd[0] ? 20 : 12), badAudio = [], badVideo = [], tracks = [], trex = new Map(), subs = []; let badSubs = 0;
+    const chapters = new Set(); for (const [k, d] of kids(moov)) if (k === 'trak') { const c = at(d, 'tref', 'chap'); if (c) for (let p = 0; p + 4 <= c.length; p += 4) chapters.add(u(c, p)); }
     for (const [k, d] of kids(at(moov, 'mvex') || zero(0))) if (k === 'trex') trex.set(u(d, 4), { dur: u(d, 12), size: u(d, 16), flags: u(d, 20) });
     for (const [k, trak] of kids(moov)) {
       if (k !== 'trak') continue;
-      const mdia = at(trak, 'mdia'), hdlr = at(mdia, 'hdlr'); if (!hdlr || !at(trak, 'tkhd') || !at(mdia, 'mdhd')) continue; const kind = { vide: 'video', soun: 'audio' }[tag(hdlr, 8)], stbl = at(mdia, 'minf', 'stbl'); if (!kind || !stbl) continue;
+      const mdia = at(trak, 'mdia'), hdlr = at(mdia, 'hdlr'); if (!hdlr || !at(trak, 'tkhd') || !at(mdia, 'mdhd')) continue; const sort = tag(hdlr, 8), kind = { vide: 'video', soun: 'audio', sbtl: 'sub', text: 'sub', subt: 'sub', subp: 'sub' }[sort], stbl = at(mdia, 'minf', 'stbl'); if (!kind || !stbl) continue;
       const stsd = at(stbl, 'stsd'), entry = kids(stsd, 8)[0]; if (!entry) continue; const [name, e, raw] = entry, tkhd = at(trak, 'tkhd'), mdhd = at(mdia, 'mdhd'), scale = u(mdhd, mdhd[0] ? 20 : 12), no = u(tkhd, tkhd[0] ? 20 : 12);
       const t = { kind, on: tkhd[3] & 1 }; let frame = 0;
+      if (kind === 'sub') {
+        if (chapters.has(no)) continue; if (!['tx3g', 'text', 'wvtt'].includes(name)) { if (name !== 'stpp' && sort !== 'subp') continue; badSubs++; continue; }
+        const utf = d => new TextDecoder().decode(d).replace(/\0[^]*$/, ''), code = (mdhd[mdhd[0] ? 32 : 20] << 8) | mdhd[mdhd[0] ? 33 : 21], old = code < 0x400 || code === 0x7fff, own = utf(hdlr.subarray(24)), udta = at(trak, 'udta', 'name'), tg = at(mdia, 'elng'); t.info = {};
+        t.sub = { name4: name, tag: tg ? utf(tg.subarray(4)) : '', name: udta ? utf(udta) : /handler|handling|@GPAC|^\W*$|^(subtitle|text|sbtl)/i.test(own.trim()) || own.charCodeAt(0) < 32 ? '' : own, on: !!t.on, forced: name === 'tx3g' && !!(e[8] & 0x80), cues: [] }; t.sub.lang = Subs.three(old ? Subs.MAC[code] || '' : String.fromCharCode(96 + (code >> 10 & 31), 96 + (code >> 5 & 31), 96 + (code & 31)), t.sub.tag);
+      } else
       if (kind === 'video') {
         t.codec = { avc1: 'h264', avc3: 'h264', hvc1: 'h265', hev1: 'h265', vp08: 'vp8', vp09: 'vp9', av01: 'av1' }[name]; if (!t.codec) { badVideo.push(oldName(name)); continue; }
         const parts = kids(e, 78), conf = parts.find(x => x[0] === ({ h264: 'avcC', h265: 'hvcC', av1: 'av1C' }[t.codec] || 'vpcC'))?.[1], pasp = parts.find(x => x[0] === 'pasp')?.[1]; if (COPY.includes(t.codec)) { if (!conf) { badVideo.push(name); continue; } t.conf = conf.slice(); t.entry = raw.slice(); if (name === 'hev1') t.entry.set(str('hvc1'), 4); } else t.av1 = conf?.slice();
@@ -1144,13 +1231,16 @@ const Engine = (() => {
       if (elst) { const v1 = elst[0], st = v1 ? 20 : 12; for (let i = 0; i < u(elst, 4); i++) { const p = 8 + i * st, d = v1 ? u(elst, p) * 2 ** 32 + u(elst, p + 4) : u(elst, p), m = v1 ? i32(elst, p + 8) * 2 ** 32 + u(elst, p + 12) : i32(elst, p + 4); if (m < 0) wait += d; else { skip = m; length = Math.min(d && !moofs.length ? d * HZ / mvScale : Infinity, (kind === 'video' ? total : total - m) * HZ / scale); break; } } }
       if (moofs.length && kind === 'video' && !elst && shift.length) { let lo = Infinity, d = 0; for (let i = 0; i < Math.min(n, 64); i++) { lo = Math.min(lo, d + shift[i]); d += dur[i]; } if (lo > 0) { wait += lo * mvScale / scale; skip = lo; } }
       t.bytes = t.size.reduce((a, b) => a + b, 0); let start = wait * HZ / mvScale; if (t.from) start += t.from * HZ / scale;
+      if (t.sub) { t.sub.at = where; t.sub.size = t.size; t.sub.dur = dur; t.sub.start = start; t.sub.skip = skip; t.sub.k = HZ / scale; subs.push(t.sub); continue; }
       tracks.push({ track: t, at: where, times: { scale, dur, ctts: kind === 'video' ? (shift.length ? shift : new Array(n).fill(0)) : null, start, skip, length, total } });
     }
     const v = tracks.find(x => x.track.kind === 'video'), a = tracks.filter(x => x.track.kind === 'audio').sort((x, y) => y.track.on - x.track.on)[0];
-    if (!v) throw badVideo.length ? new Problem('video-codec', badVideo.join(', ')) : new Problem(moov && !tracks.length && !badAudio.length ? 'mp4-broken' : 'no-video');
-    if (moofs.length) { const lo = Math.min(v.times.start, a ? a.times.start : Infinity); v.times.start -= lo; if (a) a.times.start -= lo; }
+    const RS = subs.length ? new Reader(file, 1 << 20) : null; for (const s of subs) { let p = s.start - s.skip * s.k; for (let i = 0; i < s.at.length; i++) { const b = p + s.dur[i] * s.k; if (s.size[i] > 2 && s.size[i] < 1e6) { const e = Subs.mp4line(s.name4, await RS.get(s.at[i], s.size[i])); if (e.text) { const l = s.cues[s.cues.length - 1]; if (l && l.text === e.text && Math.abs(l.b - p) < 2) l.b = b; else s.cues.push({ a: p, b, ...e }); } } p = b; } delete s.at; delete s.size; delete s.dur; }
+    const lines = { subs: subs.filter(s => s.cues.length), badSubs };
+    if (!v) throw Object.assign(badVideo.length ? new Problem('video-codec', badVideo.join(', ')) : new Problem(moov && !tracks.length && !badAudio.length ? 'mp4-broken' : 'no-video'), { lines });
+    if (moofs.length) { const lo = Math.min(v.times.start, a ? a.times.start : Infinity); lines.subs = Subs.moved(lines.subs, lo); v.times.start -= lo; if (a) a.times.start -= lo; }
     const list = a ? [v, a] : [v], short = list.some(x => x.track.short), first = text(await read(file, 0, 12), 4, 6);
-    return { source: { blob: file.slice(0, file.size, 'video/mp4'), base: 0 }, list, same: !short && !moofs.length && first.startsWith('ftyp') && !first.startsWith('ftypqt'), notes: { badAudio: a ? [] : badAudio, badVideo: [], short } };
+    return { source: { blob: file.slice(0, file.size, 'video/mp4'), base: 0 }, list, subs: lines.subs, same: !short && !moofs.length && first.startsWith('ftyp') && !first.startsWith('ftypqt'), notes: { badAudio: a ? [] : badAudio, badVideo: [], short, badSubs } };
   }
 
   /* ---------- time range ---------- */
@@ -1178,7 +1268,7 @@ const Engine = (() => {
       let from = -1, end = -1, blob = null, base = 0; const push = () => { if (from >= 0) parts.push(blob.slice(base + from, base + end)); };
       for (const [, n, k, i] of all) { const a = list[k].at[i]; if (a !== end || src[k][0] !== blob) { push(); from = a; end = a; [blob, base] = src[k]; } at[k][i] = size; size += n; end += n; } push();
     }
-    const next = list.map(({ lead, drop, blob, base, ...x }, k) => ({ ...x, at: at[k] })), made = { ...writeMp4(next, { parts, size }), list: next }; try { await readable(made.blob); } catch (e) { store?.drop(); throw e; }
+    const next = list.map(({ lead, drop, blob, base, ...x }, k) => ({ ...x, at: at[k] })), made = { ...writeMp4(next, { parts, size }, undefined, null, o.subs), list: next }; try { await readable(made.blob); } catch (e) { store?.drop(); throw e; }
     return store ? { ...made, drop: () => store.drop() } : made;
   }
   function range(o, from, to) {
@@ -1196,10 +1286,10 @@ const Engine = (() => {
     return list;
   }
   async function cut(o, from, to) {
-    const list = range(o, from, to), made = await pack(o, list);
+    const list = range(o, from, to), made = await pack({ ...o, subs: Subs.moved(o.subs, o.t0) }, list);
     return { ...o, ...made, drop: made.drop || null, same: false, frames: list[0].track.size.length, audio: list.length > 1 ? o.audio : null, start: cutStart(o, from) };
   }
-  const cutBytes = (o, from, to) => range(o, from, to).reduce((s, x) => s + x.track.bytes + x.track.size.length * 14, 2000);
+  const cutBytes = (o, from, to) => range(o, from, to).reduce((s, x) => s + x.track.bytes + x.track.size.length * 14, 2000 + Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ));
 
   /* ---------- re-encoding with the device's own decoder and encoder ---------- */
   const LEVELS = [[31, 3600, 108000], [40, 8192, 245760], [42, 8704, 522240], [50, 22080, 589824], [51, 36864, 983040], [52, 36864, 2073600], [62, 139264, 16711680]];
@@ -1213,7 +1303,7 @@ const Engine = (() => {
     const secs = Math.max(0.1, to - from), box = cropBox(o, crop), fps = Math.max(1, Math.min(120, Math.round(o.fps))), v = o.list[0], src = v.track.bytes * 8 / (v.times.total / v.times.scale);
     const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, good = Math.min(60e6, Math.max(src * share * ({ h265: 2, vp9: 2.2, av1: 2.4 }[o.codec] || 1.15), box.w * box.h * fps * 0.1, 1e6));
     const sound = o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, secs / Math.max(0.1, x.times.length / HZ)) + 8 * secs * x.times.scale / 1024, 0);
-    const room = limit ? (limit * 0.95 - sound - 20000 - 16 * secs * fps) * 8 / secs : Infinity;
+    const room = limit ? (limit * 0.95 - sound - Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ) - 20000 - 16 * secs * fps) * 8 / secs : Infinity;
     const bitrate = Math.round(rate || Math.min(good, room)); let scale = 1;
     if (limit && bitrate < good) for (const side of [Infinity, 1440, 1080, 720, 540, 480, 360]) { const s = Math.min(1, side / Math.min(box.w, box.h)); scale = s; if (bitrate / (box.w * box.h * s * s * fps) >= 0.045) break; }
     return { secs, box, fps, bitrate, w: even(box.w * scale), h: even(box.h * scale), small: room < 120000, poor: bitrate / (box.w * box.h * scale * scale * fps) < 0.03, tight: bitrate < good };
@@ -1377,7 +1467,7 @@ const Engine = (() => {
       }
       await dec.flush(); await enc.flush(); check(); await drain(true); if (!vt.size.length) throw new Problem('no-video'); await store.close();
       const cutSound = s => { const m = s.x.times, k = HZ / m.scale, i = s.ids[0], all = i === 0 && s.q[0] <= 0, dur = s.ids.map(j => m.dur[j]), total = dur.reduce((x, y) => x + y, 0); return { track: { ...s.x.track, size: s.ids.map(j => s.x.track.size[j]), key: s.ids.map(() => true) }, at: s.at, times: { scale: m.scale, dur, ctts: null, start: all ? Math.max(0, m.start - o.t0) : s.q[i], skip: all ? m.skip : 0, length: Math.min(m.length, all ? (total - m.skip) * k : total * k), total } }; };
-      const list = [{ track: vt, times: videoTimes(vt), at: vAt }, ...sounds.map(cutSound)], made = writeMp4(list, store); await readable(made.blob);
+      const list = [{ track: vt, times: videoTimes(vt), at: vAt }, ...sounds.map(cutSound)], made = writeMp4(list, store, undefined, null, Subs.moved(o.subs, o.t0)); await readable(made.blob);
       return { ...made, refs, drop: () => store.drop(), list, codec: 'h264', w: config.width, h: config.height, depth: 8, rot: o.rot || 0, frames: vt.size.length, lostFrames: o.codec === 'vp8' || (o.soft && want - vt.size.length < want * 0.03 + 3) ? 0 : want - vt.size.length, fps: o.fps, audio: list.length > 1 ? o.audio : null };
     } catch (e) { store.drop(); throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); }
     finally { for (const c of [dec, enc]) if (c.state !== 'closed') c.close(); }
@@ -1840,9 +1930,11 @@ const Photo = (() => {
     'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'ขนาดเล็กเกินไปสำหรับไฟล์นี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
   };
   const explain = e => PROBLEM[e?.code]?.(e.info) || (e?.name === 'NotReadableError' || e?.name === 'NotFoundError' ? 'อ่านไฟล์ไม่ได้' : 'แปลงไม่สำเร็จ');
+  const TONGUE = (() => { try { return new Intl.DisplayNames('th', { type: 'language' }); } catch { return null; } })();
+  function subsOf(o) { const l = (o.subs || []).map((s, i) => { let n = ''; if (s.lang !== 'und') try { n = TONGUE?.of(s.tag || s.lang) || ''; } catch { } return (n && n !== s.lang ? n : s.name || (s.lang !== 'und' ? s.lang : '')) || String(i + 1); }), one = [...new Set(l)]; return !one.length ? '' : one.length > 4 ? 'ซับ ' + one.length + ' ภาษา' : 'ซับ ' + one.join(', '); }
   function notes(n) { // only what is missing from the new file
     const o = []; if (n.badAudio.length) o.push('ยังไม่รองรับเสียง ' + n.badAudio.join(', ')); else if (n.silentTrack) o.push('อ่านเสียงไม่ได้');
-    if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด'); return o.join(' · ');
+    if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด'); if (n.badSubs) o.push('ซับแบบรูปภาพไม่ติดไปด้วย'); return o.join(' · ');
   }
 
   /* ---------- files and which one is on screen ---------- */
@@ -1876,7 +1968,7 @@ const Photo = (() => {
           for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', o.label || CODEC[o.codec]);
           const named = r.kind === 'mp4' && ends(file.name, 'mp4', 'm4v'), many = r.outputs.length > 1, note = notes(r.notes); ready();
           r.outputs.forEach((o, i) => { // a file with two cameras becomes two clips
-            const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); if (note) k.el.append(h('p', { className: 'quiet note', textContent: note }));
+            const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); { const line = [subsOf(o), note].filter(Boolean).join(' · '); if (line) k.el.append(h('p', { className: 'quiet note', textContent: line })); }
             editor(k, 'video', o, base + (many ? '_' + (i + 1) : ''), { file, same: named ? 'mp4' : null, named, size: many ? o.blob.size : file.size });
           }); back();
         } catch (e) { if (c.gone) return; console.error(e); box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); c.mark.textContent = '!'; c.failed = true; all(); }
