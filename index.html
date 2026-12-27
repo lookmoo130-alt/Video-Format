@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>แปลงวิดีโอ</title>
-<meta name="build" content="20261226202549">
+<title>แปลงไฟล์</title>
+<meta name="build" content="20261227053752">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงวิดีโอ">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +51,8 @@ button:disabled{opacity:.5;cursor:default}
 .stage{position:relative;margin-inline:auto;width:min(100%,calc(var(--tall)*var(--r)));aspect-ratio:var(--r);--tall:44svh}
 .stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;display:block}
 .stage video{object-fit:contain;opacity:0;pointer-events:none}.stage.play video,.stage.live video,.stage.fin video{opacity:1}.stage.fin video{pointer-events:auto}
+.stage img{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;object-fit:contain}.stage.cover{--tall:30svh}.stage.mutepic canvas,.stage.mutepic video{opacity:.35}
+.wave .strip,.wave .playbtn{height:120px}.wave .film{color:light-dark(#2743e3,#93a4ff)}.heard{display:grid;gap:14px}.heard audio{width:100%}
 .bar2{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center}.bar2.still{grid-template-columns:minmax(0,1fr)}.playbtn{height:60px;padding:0;display:grid;place-items:center}.playbtn svg{width:26px;height:26px}.playbtn .no,.playing .playbtn .go{display:none}.playing .playbtn .no{display:inline}
 .wait{aspect-ratio:16/9;max-height:44svh;width:100%;border-radius:12px;background:var(--panel);display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center}.wait .track{width:min(60vw,320px)}
 .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--blueink)}
@@ -105,7 +107,7 @@ button:disabled{opacity:.5;cursor:default}
 </defs></svg>
 
 <section id="start" class="in">
-  <h1>แปลงวิดีโอเป็น MP4</h1>
+  <h1>แปลงวิดีโอ รูป เสียง</h1>
   <button class="art" id="art" type="button" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 680 560">
     <svg width="680" height="440" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><use href="#back" width="640" height="360"/></svg><rect width="680" height="440" fill="#0b0b1485"/>
     <svg x="112" y="48" width="484" height="344" viewBox="112 48 484 344"><svg width="680" height="440" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice"><use href="#back" width="640" height="360"/></svg></svg><use href="#boat" x="222" y="112" width="172" height="215"/>
@@ -113,11 +115,11 @@ button:disabled{opacity:.5;cursor:default}
     <g id="cells"></g>
     <path d="M126 464H554V473H126ZM126 547H554V556H126Z" fill="var(--blue)"/><path d="M126 464V556H114A14 14 0 0 1 100 542V478A14 14 0 0 1 114 464Z" fill="var(--blue)"/><path d="M554 464V556H566A14 14 0 0 0 580 542V478A14 14 0 0 0 566 464Z" fill="var(--blue)"/><path d="M113 495V525M567 495V525" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
   </svg></button>
-  <button class="main" id="pick" type="button">เลือกวิดีโอ</button>
+  <button class="main" id="pick" type="button">เลือกไฟล์</button>
 </section>
 
 <main id="work" class="in" hidden>
-  <header class="head"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2743e3"/><path d="M14 25V14H25M39 14H50V25M50 39V50H39M25 50H14V39" fill="none" stroke="#fff" stroke-width="5"/><path d="M26 22.5V41.5L43 32Z" fill="#fff"/></svg>แปลงวิดีโอ</div><button id="more" type="button">เพิ่มวิดีโอ</button></header>
+  <header class="head"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2743e3"/><path d="M14 25V14H25M39 14H50V25M50 39V50H39M25 50H14V39" fill="none" stroke="#fff" stroke-width="5"/><path d="M26 22.5V41.5L43 32Z" fill="#fff"/></svg>แปลงไฟล์</div><button id="more" type="button">เพิ่มไฟล์</button></header>
   <ol id="clips" hidden></ol>
   <div id="views"></div>
 </main>
@@ -576,7 +578,7 @@ const Engine = (() => {
   }
 
   // tracks: [{track, times, at[], size[]}] — `at` is the position inside mdat
-  function writeMp4(list, store, t0 = Math.min(...list.map(x => x.times.start))) {
+  function writeMp4(list, store, t0 = Math.min(...list.map(x => x.times.start)), more = null) {
     const whole = Math.max(...list.map(x => x.times.start - t0 + x.times.length));
     const big = store.size > 0xffffffff - 64e6;
     const build = base => {
@@ -599,12 +601,12 @@ const Engine = (() => {
                 full('stsc', 0, 0, u32(stsc.length / 3), words(stsc)), full('stsz', 0, 0, u32(0), u32(t.size.length), words(t.size)),
                 big ? full('co64', 0, 0, u32(chunkAt.length), ...chunkAt.map(u64)) : full('stco', 0, 0, u32(chunkAt.length), words(chunkAt))))));
       });
-      return concat([box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str(list[0].track.codec === 'h264' ? 'avc1' : 'hvc1'), str('mp41')),
-      box('moov', full('mvhd', 0, 0, u32(0), u32(0), u32(HZ), u32(Math.round(whole)), u32(0x10000), u16(0x100), zero(10), MATRIX, zero(24), u32(list.length + 1)), ...traks),
+      return concat([list[0].track.kind === 'audio' ? box('ftyp', str('M4A '), u32(512), str('M4A '), str('isom'), str('iso2'), str('mp42')) : box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str(list[0].track.codec === 'h264' ? 'avc1' : 'hvc1'), str('mp41')),
+      box('moov', full('mvhd', 0, 0, u32(0), u32(0), u32(HZ), u32(Math.round(whole)), u32(0x10000), u16(0x100), zero(10), MATRIX, zero(24), u32(list.length + 1)), ...traks, ...(more ? [more] : [])),
       big ? concat([u32(1), str('mdat'), u64(store.size + 16)]) : concat([u32(store.size + 8), str('mdat')])]);
     };
     const head = build(build(0).length); // index first, so playback starts before the whole file has loaded
-    return { blob: new Blob([head, ...store.parts], { type: 'video/mp4' }), seconds: whole / HZ, base: head.length, t0 };
+    return { head, blob: new Blob([head, ...store.parts], { type: 'video/mp4' }), seconds: whole / HZ, base: head.length, t0 };
   }
 
   /* ---------- public ---------- */
@@ -618,12 +620,24 @@ const Engine = (() => {
   const read = async (f, a, b) => new Uint8Array(await f.slice(a, b).arrayBuffer());
 
   const u8str = (d, n) => String.fromCharCode(...d.subarray(0, n));
-  async function open(file, { progress = () => { }, cancelled = () => false } = {}) {
+  async function open(file, hooks = {}) {
     if (!file.size) throw new Problem('empty');
+    const d = await read(file, 0, 16), s = u8str(d, d.length), only = s.startsWith('ID3') || s.startsWith('fLaC') || (s.startsWith('RIFF') && s.slice(8, 12) === 'WAVE') || s.startsWith('RF64') || (s.startsWith('FORM') && /^AIF[FC]/.test(s.slice(8))) || s.startsWith('caff') || s.startsWith('#!AMR') || s.startsWith('MAC ') || s.startsWith('wvpk') || (d[0] === 0xff && !!(adts(d, 0) || mpa(d, 0)));
+    let why = null; if (!only) try { return await openHere(file, hooks); } catch (e) { if (!['video-codec', 'old', 'not-ts', 'no-video', 'broken', 'mp4-broken'].includes(e?.code)) throw e; why = e; }
+    const part = (a, b) => ({ ...hooks, progress: v => hooks.progress?.(a + (b - a) * v) }); let r;
+    try {
+      r = await softOpen(file, part(0, 0.5)); if (!r) throw new Problem('no-video'); if (r.sound) return { kind: 'sound', sound: await openSound(r.sound, hooks), outputs: [] };
+      const n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes }; return { kind: 'old', outputs: [await finish(r.source, r.list, 'old', n, part(0.5, 1))], notes: n };
+    } catch (e) { const x = e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; throw !why || ['cancelled', 'memory', 'space', 'codecs', 'video-codec', 'no-decode'].includes(x?.code) ? x : why; }
+  }
+  // sound that the readers here do not know is read by the module, beside the pictures they do know
+  async function addSound(file, n, hooks) { if (!n.badAudio.length) return null; try { const r = await softOpen(file, { ...hooks, want: 'audio' }); if (!r?.x) return null; n.badAudio = []; return r.x; } catch (e) { if (e?.code === 'cancelled') throw e; console.warn('sound', e); return null; } }
+  async function openHere(file, { progress = () => { }, cancelled = () => false } = {}) {
     const head = await read(file, 0, Math.min(file.size, 8 << 20)), first = u8str(head, 12), four = first.slice(4, 8);
     const magic = (...b) => b.every((v, i) => head[i] === v), known = ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip', 'styp', 'moof'].includes(four) ? 'mp4' : magic(0x1a, 0x45, 0xdf, 0xa3) ? 'mkv' : first.startsWith('RIFF') && first.slice(8, 11) === 'AVI' ? 'avi' : first.startsWith('FLV') ? 'flv' : null;
     if (known) {
       const part = (a, b) => ({ cancelled, progress: v => progress(a + (b - a) * v) }), r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, part(0, 0.5)).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
+      if (r.list.length === 1) { const x = await addSound(file, n, { cancelled }); if (x) { r.list.push(x); const src = r.source ||= { blob: file, base: 0 }, d = src.drop; src.drop = () => { d?.(); x.drop(); }; r.same = false; } }
       const o = await finish(r.source || { blob: file, base: 0 }, r.list, known, n, part(0.5, 1), r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
     }
     const old = magic(0x30, 0x26, 0xb2, 0x75) ? 'WMV' : magic(0, 0, 1, 0xba) || magic(0, 0, 1, 0xb3) ? 'MPEG' : first.startsWith('.RMF') ? 'RealMedia' : first.startsWith('OggS') ? 'Ogg' : null; if (old) throw new Problem('old', old);
@@ -654,7 +668,8 @@ const Engine = (() => {
         lost: mx.lost, jumps: mx.clock.jumps, skipped: videos.reduce((a, v) => a + v.skipped, 0), resized: videos.some(v => v.changed), guessed: videos.some(v => v.guessed > v.size.length / 2),
         badAudio: [...mx.badAudio], silentTrack: all.some(t => t.kind === 'audio' && !t.size.length), other: mx.other.size, badVideo: [...mx.badVideo]
       };
-    for (const v of videos) outputs.push(await finish({ blob: new Blob(v.store.parts), base: 0, drop: () => v.store.drop() }, [v, ...sound].map(t => ({ track: t, times: t.kind === 'video' ? videoTimes(t) : audioTimes(t), at: t.where.get(v.store) })), 'ts', n, { cancelled }));
+    const x = sound.length || n.jumps ? null : await addSound(file, n, { cancelled }); let users = videos.length;
+    for (const v of videos) outputs.push(await finish({ blob: new Blob(v.store.parts), base: 0, drop: () => { v.store.drop(); if (x && !--users) x.drop(); } }, [...[v, ...sound].map(t => ({ track: t, times: t.kind === 'video' ? videoTimes(t) : audioTimes(t), at: t.where.get(v.store) })), ...(x ? [x] : [])], 'ts', n, { cancelled }));
     return { kind: 'ts', outputs, notes: n };
     } catch (e) { for (const s of stores) s.drop(); throw e; }
   }
@@ -959,7 +974,7 @@ const Engine = (() => {
       const keep = Math.max(0, Math.floor(this.n * this.k - this.base) - this.half); this.hold = all.map(x => x.slice(keep)); this.base += keep; return out.map(x => Float32Array.from(x));
     }
   }
-  const soundName = t => ({ aac: 'AAC', mpa: 'MP' + (t.info.layer || 3), opus: 'Opus', vorbis: 'Vorbis', 'ac-3': 'AC-3', 'ec-3': 'E-AC-3', flac: 'FLAC', pcm: 'PCM', alac: 'ALAC', '.mp3': 'MP3' })[t.codec] || t.codec;
+  const soundName = t => t.label || ({ aac: 'AAC', mpa: 'MP' + (t.info.layer || 3), opus: 'Opus', vorbis: 'Vorbis', 'ac-3': 'AC-3', 'ec-3': 'E-AC-3', flac: 'FLAC', pcm: 'PCM', alac: 'ALAC', '.mp3': 'MP3' })[t.codec] || t.codec;
   const soundConfigs = t => { const c = { sampleRate: t.info.rate, numberOfChannels: Math.max(1, t.info.ch || 2), ...(t.priv ? { description: t.priv } : {}) }; return ({ mpa: t.info.layer === 2 ? ['mp2', 'mp4a.69', 'mp4a.6B', 'mp3'] : ['mp3', 'mp4a.6B'], opus: ['opus'], vorbis: ['vorbis'], 'ac-3': ['ac-3'], 'ec-3': ['ec-3'], flac: ['flac'], alac: ['alac'], '.mp3': ['mp3'] }[t.codec] || []).map(codec => ({ codec, ...c })); };
 
   const STALL = 8000, soon = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stalled')), STALL * 2); })]).finally(() => clearTimeout(t)); }; // some browsers accept a format and then never answer
@@ -977,39 +992,41 @@ const Engine = (() => {
     lag.set(id, out); return out;
   }
 
-  async function toAac(o, x, { cancelled = () => false, progress = () => { } } = {}) {
-    if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  // first with what the browser has, then with the module where that is missing or gives up
+  async function toAac(o, x, hooks) { const all = {}; return await madeAac(o, x, hooks, false, all) ?? (all.soft ? null : await madeAac(o, x, hooks, true, all)); }
+  async function madeAac(o, x, { cancelled = () => false, progress = () => { } } = {}, soft, all) {
     const t = x.track, P = shows(o, x), R = new Reader(x.blob ?? o.blob), base = x.base ?? o.base; let dconf = null, conf = null;
-    const dolby = t.codec === 'ac-3' ? new Dolby() : null; if (!t.pcm && !dolby) { if (typeof AudioDecoder === 'undefined') return null; for (const c of soundConfigs(t)) try { if ((await AudioDecoder.isConfigSupported(c)).supported) { dconf = c; break; } } catch { } if (!dconf) return null; }
-    const ch = Math.min(2, Math.max(1, t.info.ch || 2)), wish = t.info.rate; for (const rate of new Set([...(wish >= 32000 && wish <= 48000 ? [wish] : []), 48000, 44100])) { const c = { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, bitrate: ch === 1 ? 96000 : 192000 }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) { conf = c; break; } } catch { } }
-    if (!conf) { if ((t.codec === 'opus' || (t.codec === 'mpa' && t.info.layer !== 2)) && canCopySound(t) && !t.prefix) return null; const c = { codec: 'opus', sampleRate: 48000, numberOfChannels: ch, bitrate: ch === 1 ? 96000 : 160000 }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) conf = c; } catch { } if (!conf) return null; } // a few browsers cannot make AAC
-    const aac = conf.codec !== 'opus', per = aac ? 1024 : 960; let skip = aac ? await delayOf(conf) : 312; const rate = conf.sampleRate, store = new Store(), out = { kind: 'audio', codec: aac ? 'aac' : 'opus', info: { rate, ch }, size: [], key: [], bytes: 0 }, at = []; let failed = null, asc = null;
-    const enc = new AudioEncoder({ error: e => { failed ??= e; }, output: (c, m) => { const d = m?.decoderConfig?.description; if (d) asc ??= new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)); const b = new Uint8Array(c.byteLength); c.copyTo(b); at.push(store.size); store.put(b); out.size.push(b.length); out.key.push(true); out.bytes += b.length; } }); enc.configure(conf);
+    const dolby = t.codec === 'ac-3' ? new Dolby() : null; let own = null; if (!t.pcm && !dolby) { if (typeof AudioDecoder !== 'undefined' && !soft && !t.soft) for (const c of soundConfigs(t)) try { if ((await AudioDecoder.isConfigSupported(c)).supported) { dconf = c; break; } } catch { } if (!dconf) { own = softSound(t); if (!own) return null; dconf = { soft: own, a: t.info.rate, b: t.info.ch || 2 }; } }
+    const ch = Math.min(2, Math.max(1, t.info.ch || 2)), wish = t.info.rate, has = !soft && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined'; let slow = false;
+    if (has) for (const rate of new Set([...(wish >= 32000 && wish <= 48000 ? [wish] : []), 48000, 44100])) { const c = { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, bitrate: ch === 1 ? 96000 : 192000 }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) { conf = c; break; } } catch { } }
+    if (!conf) { slow = true; conf = { codec: 'mp4a.40.2', sampleRate: [48000, 44100, 32000].includes(wish) ? wish : 48000, numberOfChannels: ch, bitrate: ch === 1 ? 96000 : 192000 }; } all.soft = slow && (!!own || !!t.pcm || !!dolby); const chunk = c => own ? c : new EncodedAudioChunk(c);
+    const per = 1024, skip = slow ? 1024 : await delayOf(conf); const rate = conf.sampleRate, store = new Store(), out = { kind: 'audio', codec: 'aac', info: { rate, ch }, size: [], key: [], bytes: 0 }, at = []; let failed = null, asc = null;
+    const enc = new (slow ? SoftAac : AudioEncoder)({ error: e => { failed ??= e; }, output: (c, m) => { const d = m?.decoderConfig?.description; if (d) asc ??= new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)); const b = new Uint8Array(c.byteLength); c.copyTo(b); at.push(store.size); store.put(b); out.size.push(b.length); out.key.push(true); out.bytes += b.length; } }); enc.configure(conf);
     const begin = Math.max(0, P[0]); let rs = null, inRate = 0, inPos = 0, wait = [], waiting = 0, sent = 0;
-    const emit = last => { while (waiting >= 8192 || (last && waiting)) { const n = Math.min(8192, waiting), d = new Float32Array(n * ch); let k = 0; while (k < n) { const b = wait[0], m = Math.min(n - k, b[0].length); for (let c = 0; c < ch; c++) d.set(b[c].subarray(0, m), c * n + k); if (m === b[0].length) wait.shift(); else wait[0] = b.map(y => y.subarray(m)); k += m; } waiting -= n; const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(sent * 1e6 / rate), data: d }); enc.encode(a); a.close(); sent += n; } };
+    const emit = last => { while (waiting >= 8192 || (last && waiting)) { const n = Math.min(8192, waiting), d = new Float32Array(n * ch); let k = 0; while (k < n) { const b = wait[0], m = Math.min(n - k, b[0].length); for (let c = 0; c < ch; c++) d.set(b[c].subarray(0, m), c * n + k); if (m === b[0].length) wait.shift(); else wait[0] = b.map(y => y.subarray(m)); k += m; } waiting -= n; if (slow) enc.encode({ data: d, numberOfFrames: n }); else { const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(sent * 1e6 / rate), data: d }); enc.encode(a); a.close(); } sent += n; } };
     const queue = b => { if (b[0].length) { wait.push(b); waiting += b[0].length; emit(false); } };
     const feed = (planes, hz, when) => { // `when` in 90 kHz ticks; gaps become silence so sound stays with the picture
       if (!inRate) { inRate = hz; if (hz !== rate) rs = new Resample(hz, rate, ch); }
       let b = planes; if (planes.length > ch) { const [l, r, c, , sl, sr] = planes, n = l.length; b = ch === 1 ? [l.map((v, i) => { let s = 0; for (const q of planes) s += q[i]; return s / planes.length; })] : [l.map((v, i) => 0.6 * v + 0.42 * (c ? c[i] : 0) + 0.42 * (sl ? sl[i] : 0)), r.map((v, i) => 0.6 * v + 0.42 * (c ? c[i] : 0) + 0.42 * ((sr || sl) ? (sr || sl)[i] : 0))]; if (planes.length < 3) b = [l, r]; } else if (planes.length < ch) b = [planes[0], planes[0]];
-      const off = Math.round((when - begin) * inRate / HZ) - inPos, slack = inRate * 0.03; if (off > slack) { if (off > inRate * 7200) throw new Error('sound times'); for (let left = off; left > 0;) { const n = Math.min(left, 65536), z = Array.from({ length: ch }, () => new Float32Array(n)); left -= n; inPos += n; queue(rs ? rs.push(z) : z); } } else if (off < -slack || (inPos === 0 && off < 0)) { const cutN = Math.min(b[0].length, -off); b = b.map(y => y.subarray(cutN)); if (!b[0].length) return; }
+      const off = when === when ? Math.round((when - begin) * inRate / HZ) - inPos : 0, slack = inRate * 0.03; if (off > slack) { if (off > inRate * 7200) throw new Error('sound times'); for (let left = off; left > 0;) { const n = Math.min(left, 65536), z = Array.from({ length: ch }, () => new Float32Array(n)); left -= n; inPos += n; queue(rs ? rs.push(z) : z); } } else if (off < -slack || (inPos === 0 && off < 0)) { const cutN = Math.min(b[0].length, -off); b = b.map(y => y.subarray(cutN)); if (!b[0].length) return; }
       inPos += b[0].length; queue(rs ? rs.push(b) : b);
     };
-    const dec = t.pcm || dolby ? null : new AudioDecoder({ error: e => { failed ??= e; }, output: a => { try { const n = a.numberOfFrames, planes = []; for (let c = 0; c < a.numberOfChannels; c++) { const f = new Float32Array(n); a.copyTo(f, { planeIndex: c, format: 'f32-planar' }); planes.push(f); } feed(planes, a.sampleRate, a.timestamp * 0.09 + P[0]); } catch (e) { failed ??= e; } finally { a.close(); } } });
+    const dec = t.pcm || dolby ? null : new (own ? SoftDecoder : AudioDecoder)({ error: e => { failed ??= e; }, output: a => { try { const n = a.numberOfFrames, planes = []; for (let c = 0; c < a.numberOfChannels; c++) { const f = new Float32Array(n); a.copyTo(f, { planeIndex: c, format: 'f32-planar' }); planes.push(f); } feed(planes, a.sampleRate, a.timestamp * 0.09 + P[0]); } catch (e) { failed ??= e; } finally { a.close(); } } });
     try {
       dec?.configure(dconf); const n = t.size.length;
       for (let i = 0; i < n; i++) {
         let d = await R.get(base + x.at[i], t.size[i]); if (t.prefix) d = concat([t.prefix, d]);
-        if (dec) dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((P[i] - P[0]) / 0.09), data: d })); else { const b = dolby ? dolby.frame(d) : pcmToFloat(d, t.pcm, t.info.ch); if (b) feed(b, t.info.rate, P[i]); }
-        for (let since = Date.now(), was = -1; !failed && ((dec && dec.decodeQueueSize > 32) || enc.encodeQueueSize > 32);) { const now = (dec?.decodeQueueSize || 0) + enc.encodeQueueSize; if (now !== was) { was = now; since = Date.now(); } if (Date.now() - since > STALL) throw new Error('stalled'); await new Promise(r => setTimeout(r, 2)); }
+        if (dec) dec.decode(chunk({ type: 'key', timestamp: Math.round((P[i] - P[0]) / 0.09), data: own ? d.slice() : d })); else { const b = dolby ? dolby.frame(d) : pcmToFloat(d, t.pcm, t.info.ch); if (b) feed(b, t.info.rate, P[i]); }
+        for (let since = Date.now(), was = -1; !failed && ((dec && dec.decodeQueueSize > (own ? 256 : 32)) || enc.encodeQueueSize > 32);) { const now = (dec?.decodeQueueSize || 0) + enc.encodeQueueSize; if (now !== was) { was = now; since = Date.now(); } if (Date.now() - since > (own || slow ? 60000 : STALL)) throw new Error('stalled'); await new Promise(r => setTimeout(r, 2)); }
         if (failed) throw failed; if (cancelled()) throw new Problem('cancelled'); if (!(i % 200)) progress(i / n);
       }
-      if (dec) await soon(dec.flush()); if (rs) queue(rs.push(null, true)); emit(true); /* silence pushes the last real sound out of the encoder */ const real = sent, z = Array.from({ length: ch }, () => new Float32Array(skip + 3 * per)); wait.push(z); waiting += z[0].length; emit(true); await soon(enc.flush()); if (failed) throw failed; if (!out.size.length) return null; await store.close();
-      if (!aac) { out.priv = asc || concat([str('OpusHead'), u8(1, ch, 0x38, 1, 0x80, 0xbb, 0, 0, 0, 0, 0)]); skip = le16(out.priv, 10); } else out.info.asc = asc || new Uint8Array([(2 << 3) | (RATES.indexOf(rate) >> 1), ((RATES.indexOf(rate) & 1) << 7) | (ch << 3)]);
+      if (dec) await (own ? dec.flush() : soon(dec.flush())); if (rs) queue(rs.push(null, true)); emit(true); /* silence pushes the last real sound out of the encoder */ const real = sent, z = Array.from({ length: ch }, () => new Float32Array(skip + 3 * per)); wait.push(z); waiting += z[0].length; emit(true); await (slow ? enc.flush() : soon(enc.flush())); if (failed) throw failed; if (!out.size.length) return null; await store.close();
+      out.info.asc = asc || new Uint8Array([(2 << 3) | (RATES.indexOf(rate) >> 1), ((RATES.indexOf(rate) & 1) << 7) | (ch << 3)]);
       const total = out.size.length * per; return { track: out, at, blob: new Blob(store.parts), base: 0, drop: () => store.drop(), times: { scale: rate, dur: new Array(out.size.length).fill(per), ctts: null, start: begin + o.t0, skip, length: Math.min(real, total - skip) * HZ / rate, total } };
-    } catch (e) { store.drop(); if (e instanceof Problem) throw e; console.warn('sound', e); return null; }
+    } catch (e) { store.drop(); if (e?.code === 'cancelled' || e?.code === 'space') throw e; console.warn('sound', e); return null; }
     finally { for (const c of [dec, enc]) if (c && c.state !== 'closed') c.close(); }
   }
-  const canCopySound = t => t.codec === 'aac' || t.entry || (t.codec === 'opus' && t.priv?.length >= 19) || (t.codec === 'mpa') || (t.codec === 'ac-3' && t.info.dac3) || (t.codec === 'ec-3' && t.info.dec3);
+  const canCopySound = t => t.codec === 'soft' ? false : t.codec === 'aac' || t.entry || (t.codec === 'opus' && t.priv?.length >= 19) || (t.codec === 'mpa') || (t.codec === 'ac-3' && t.info.dac3) || (t.codec === 'ec-3' && t.info.dec3);
 
   // takes what a reader found and makes it ready: standard sound, and an MP4 when the pictures can be kept as they are
   // several sound tracks stay several
@@ -1020,11 +1037,11 @@ const Engine = (() => {
       for (const x of list.slice(1)) {
         const t = x.track; if (t.codec === 'aac' && !t.prefix) { sounds.push(x); continue; } if (t.codec === 'aac') { sounds.push(x); same = false; continue; }
         if (/^(ac|ec)-3$/.test(t.codec) && !t.info.dac3 && !t.info.dec3 && !t.entry) { const at = (x.base ?? o0.base) + x.at[0]; let d = await read(x.blob ?? o0.blob, at, at + 16); if (t.prefix) d = concat([t.prefix, d]); const h = ac3(d, 0); if (h) { t.info.dac3 = h.dac3; t.info.dec3 = h.dec3; } }
-        const made = await toAac(o0, x, hooks); same = false; if (made) { sounds.push(made); drops.push(made.drop); } else if (canCopySound(t)) sounds.push(x); else notes.badAudio.push(soundName(t));
+        const made = await toAac(o0, x, hooks); if (made || t.codec !== 'aac') same = false; if (made) { sounds.push(made); drops.push(made.drop); } else if (canCopySound(t)) sounds.push(x); else notes.badAudio.push(soundName(t));
       }
       const t = v.track, now = [v, ...sounds], a = sounds[0], c = t.conf;
       const o = { ...o0, list: now, codec: t.codec, w: t.info.w, h: t.info.h, depth: t.info.depth || 8, rot: t.info.rot || 0, frames: t.size.length, fps: t.size.length / (v.times.length / HZ), audio: a ? soundName(a.track) : null, seconds: Math.max(...now.map(x => x.times.start - o0.t0 + x.times.length)) / HZ, drop };
-      o.raw = !COPY.includes(t.codec) || (t.codec === H264 && c && [110, 122, 244].includes(c[1])); // these play on too few devices to be handed over as they are
+      o.label = t.label; if (t.soft) o.soft = t.soft; o.raw = !COPY.includes(t.codec) || (t.codec === H264 && c && [110, 122, 244].includes(c[1])); // these play on too few devices to be handed over as they are
       if (o.raw && t.prefix) throw new Problem('video-codec', { vp8: 'VP8', vp9: 'VP9', av1: 'AV1' }[t.codec] || 'H.264');
       if (o.raw) { sniff(t); o.depth = t.info.depth; if (COPY.includes(t.codec) && !(await canEncode(o)).ok) o.raw = false; else return o; }
       o.same = same; if (same) { await readable(o.blob); return o; }
@@ -1069,7 +1086,7 @@ const Engine = (() => {
         const m = tkhd[0] ? 52 : 40, a = i32(tkhd, m), b = i32(tkhd, m + 4);
         t.info = { w: (e[24] << 8) | e[25], h: (e[26] << 8) | e[27], sar: pasp ? [u(pasp, 0), u(pasp, 4)] : null, depth: t.codec === 'h265' ? 8 + (conf[17] & 7) : t.codec === 'h264' && conf[1] === 110 ? 10 : 8, rot: b > 0 ? 90 : b < 0 ? 270 : a < 0 ? 180 : 0 };
       } else {
-        const ver = (e[8] << 8) | e[9], v2 = ver === 2, ch = v2 ? u(e, 40) : (e[16] << 8) | e[17], bits = v2 ? u(e, 48) : (e[18] << 8) | e[19], rate = v2 ? Math.round(new DataView(e.buffer, e.byteOffset).getFloat64(32)) : u(e, 24) >>> 16, more = kids(e, v2 ? 64 : ver === 1 ? 44 : 28), extra = n => more.find(x => x[0] === n)?.[1]; let k = -1;
+        const ver = (e[8] << 8) | e[9], v2 = ver === 2, ch = v2 ? u(e, 40) : (e[16] << 8) | e[17], bits = v2 ? u(e, 48) : (e[18] << 8) | e[19], rate = v2 ? Math.round(new DataView(e.buffer, e.byteOffset).getFloat64(32)) : u(e, 24) >>> 16, more = kids(e, v2 ? 64 : ver === 1 ? 44 : 28), extra = n => more.find(x => x[0] === n)?.[1] || kids(more.find(x => x[0] === 'wave')?.[1] || zero(0)).find(x => x[0] === n)?.[1]; let k = -1;
         t.info = { rate: rate || scale, ch };
         if (name === 'mp4a') for (let i = 28; i + 4 < e.length; i++) if (tag(e, i) === 'esds') { k = i - 4; break; }
         const pcm = { sowt: 's16le', twos: bits === 8 ? 's8' : 's16be', in24: 's24be', in32: 's32be', fl32: 'f32be', fl64: 'f64be', 'raw ': 'u8', NONE: 'u8', ulaw: 'ulaw', alaw: 'alaw' }[name];
@@ -1141,6 +1158,7 @@ const Engine = (() => {
   const shows = (o, x) => { const m = x.times, k = HZ / m.scale; let d = 0; return m.dur.map((v, i) => { const p = m.start - o.t0 + (d + (m.ctts ? m.ctts[i] : 0) - m.skip) * k; d += v; return p; }); };
   const kept = new WeakMap(), times90 = o => { let p = kept.get(o); if (!p) kept.set(o, p = shows(o, o.list[0])); return p; };
   const lastKey = (x, p, from) => { let k = -1; for (let i = 0; i < p.length; i++) if (x.track.key[i] && p[i] <= from + 1) k = i; return k < 0 ? Math.max(0, x.track.key.indexOf(true)) : k; };
+  const runUp = (o, x, p, from) => { const k = lastKey(x, p, from); if (!o.soft?.inTurn || k <= 0) return k; let j = k - 1; while (j > 0 && !x.track.key[j]) j--; return j; }; // old AVI: pictures right after a full one can lean on the group before it
   const cutStart = (o, from) => { const v = o.list[0], p = times90(o); return Math.max(0, p[lastKey(v, p, from * HZ)]) / HZ; };
 
   // writes the chosen samples by pointing at the same bytes in the source where that is possible, so nothing is copied into memory
@@ -1201,21 +1219,21 @@ const Engine = (() => {
     return { secs, box, fps, bitrate, w: even(box.w * scale), h: even(box.h * scale), small: room < 120000, poor: bitrate / (box.w * box.h * scale * scale * fps) < 0.03, tight: bitrate < good };
   }
   const configs = p => { const mb = Math.ceil(p.w / 16) * Math.ceil(p.h / 16), level = LEVELS.find(l => mb <= l[1] && mb * p.fps <= l[2])?.[0] ?? 62; return ['6400', '4d00', '42e0'].map(k => ({ codec: 'avc1.' + k + hex(level), width: p.w, height: p.h, framerate: p.fps, bitrate: p.bitrate, avc: { format: 'avc' }, latencyMode: 'quality' })); };
-  const decoderConfig = o => { const t = o.list[0].track; return COPY.includes(t.codec) ? { codec: codecString(t), codedWidth: o.w, codedHeight: o.h, description: confOf(t) } : { codec: t.name, codedWidth: o.w, codedHeight: o.h }; };
+  const decoderConfig = o => { const t = o.list[0].track; return o.soft ? { soft: o.soft, a: o.w, b: o.h } : COPY.includes(t.codec) ? { codec: codecString(t), codedWidth: o.w, codedHeight: o.h, description: confOf(t) } : { codec: t.name, codedWidth: o.w, codedHeight: o.h }; };
   // the picture as people see it: turned, and with wide pixels stretched
   const shown = o => { const r = o.list[0].track.info.sar, w = Math.round(o.w * (r && r[0] && r[1] ? r[0] / r[1] : 1)); return (o.rot || 0) % 180 ? { w: o.h, h: w } : { w, h: o.h }; };
 
   // hands the frame that shows at `sec` to use(); `fast` settles for the full picture before it
   async function frameAt(o, sec, use, { fast = false, stale = () => false } = {}) {
-    const v = o.list[0], p = times90(o), first = lastKey(v, p, sec * HZ); let aim = first; if (!fast) for (let i = first; i < p.length; i++) { if (i > first && v.track.key[i]) break; if (p[i] <= sec * HZ + 1 && p[i] > p[aim]) aim = i; }
-    let failed = null, hit = false, near = null; const dec = new VideoDecoder({ error: e => { failed ??= e; }, output: f => { try { if (f.timestamp === aim - first && !hit) { hit = true; use(f); } else if (o.codec === 'vp8' && !hit) { near?.close(); near = f.clone(); } } catch (e) { failed ??= e; } finally { f.close(); } } });
+    const v = o.list[0], p = times90(o), near0 = lastKey(v, p, sec * HZ), first = runUp(o, v, p, sec * HZ); let aim = near0; if (!fast) for (let i = near0; i < p.length; i++) { if (i > near0 && v.track.key[i]) break; if (p[i] <= sec * HZ + 1 && p[i] > p[aim]) aim = i; }
+    let failed = null, hit = false, near = null; const dec = videoDecoder(o, { error: e => { failed ??= e; }, output: f => { try { if (f.timestamp === aim - first && !hit) { hit = true; use(f); } else if (o.codec === 'vp8' && !hit) { near?.close(); near = f.clone(); } } catch (e) { failed ??= e; } finally { f.close(); } } });
     try {
       dec.configure(decoderConfig(o));
       for (let i = first; i <= aim; i++) { // the sample number serves as the time stamp here
         const data = await read(o.blob, o.base + v.at[i], o.base + v.at[i] + v.track.size[i]); if (failed) throw failed; if (stale()) return null;
         dec.decode(new EncodedVideoChunk({ type: v.track.key[i] ? 'key' : 'delta', timestamp: i - first, data })); while (!failed && dec.decodeQueueSize > 8) await new Promise(r => setTimeout(r, 2));
       }
-      await dec.flush(); if (failed) throw failed; if (!hit && near) { hit = true; use(near); } return hit ? { exact: aim === first ? p[aim] <= sec * HZ + 1 : true, last: aim, key: first } : null;
+      await dec.flush(); if (failed) throw failed; if (!hit && near) { hit = true; use(near); } return hit ? { exact: aim === near0 ? p[aim] <= sec * HZ + 1 : true, last: aim, key: near0 } : null;
     } finally { near?.close(); if (dec.state !== 'closed') dec.close(); }
   }
   // draws that frame on a canvas the way it is shown
@@ -1258,7 +1276,7 @@ const Engine = (() => {
   async function pickConfig(p) { for (const c of configs(p)) try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { } return null; }
   async function canEncode(o) {
     if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return { ok: false, why: 'browser' };
-    try { if (!(await VideoDecoder.isConfigSupported(decoderConfig(o))).supported) return { ok: false, why: 'decode' }; } catch { return { ok: false, why: 'decode' }; }
+    if (!o.soft) { let ok = false; try { ok = (await VideoDecoder.isConfigSupported(decoderConfig(o))).supported; } catch { } if (!ok) { o.soft = softVideo(o); if (!o.soft) return { ok: false, why: 'decode' }; } }
     const p = plan(o); if (await pickConfig(p) || await pickConfig({ ...p, w: even(p.w / 2), h: even(p.h / 2) })) return { ok: true };
     return { ok: false, why: 'encode' };
   }
@@ -1294,7 +1312,7 @@ const Engine = (() => {
   }
 
   async function encodeOnce(o, { from = 0, to = o.seconds }, plan, config, { limit, progress, cancelled }) {
-    const v = o.list[0], p = shows(o, v), a = from * HZ - 1, b = Math.min(to * HZ, v.times.start - o.t0 + v.times.length + 1), first = lastKey(v, p, from * HZ); let last = first, want = 0;
+    const v = o.list[0], p = shows(o, v), a = from * HZ - 1, b = Math.min(to * HZ, v.times.start - o.t0 + v.times.length + 1), first = runUp(o, v, p, from * HZ); let last = first, want = 0;
     for (let i = first; i < p.length; i++) if (p[i] < b) { last = i; if (p[i] >= a) want++; }
     if (!want) throw new Problem('no-video');
     let origin = Infinity; for (let i = first; i <= last; i++) origin = Math.min(origin, p[i]);
@@ -1310,7 +1328,7 @@ const Engine = (() => {
       }
     });
     enc.configure(config);
-    const dec = new VideoDecoder({
+    const dec = videoDecoder(o, {
       error: e => { failed ??= e; }, output: f => {
         const us = f.timestamp, t = byTime.get(us);
         if (failed || t < a || t >= b) return f.close();
@@ -1360,11 +1378,375 @@ const Engine = (() => {
       await dec.flush(); await enc.flush(); check(); await drain(true); if (!vt.size.length) throw new Problem('no-video'); await store.close();
       const cutSound = s => { const m = s.x.times, k = HZ / m.scale, i = s.ids[0], all = i === 0 && s.q[0] <= 0, dur = s.ids.map(j => m.dur[j]), total = dur.reduce((x, y) => x + y, 0); return { track: { ...s.x.track, size: s.ids.map(j => s.x.track.size[j]), key: s.ids.map(() => true) }, at: s.at, times: { scale: m.scale, dur, ctts: null, start: all ? Math.max(0, m.start - o.t0) : s.q[i], skip: all ? m.skip : 0, length: Math.min(m.length, all ? (total - m.skip) * k : total * k), total } }; };
       const list = [{ track: vt, times: videoTimes(vt), at: vAt }, ...sounds.map(cutSound)], made = writeMp4(list, store); await readable(made.blob);
-      return { ...made, refs, drop: () => store.drop(), list, codec: 'h264', w: config.width, h: config.height, depth: 8, rot: o.rot || 0, frames: vt.size.length, lostFrames: o.codec === 'vp8' ? 0 : want - vt.size.length, fps: o.fps, audio: list.length > 1 ? o.audio : null };
+      return { ...made, refs, drop: () => store.drop(), list, codec: 'h264', w: config.width, h: config.height, depth: 8, rot: o.rot || 0, frames: vt.size.length, lostFrames: o.codec === 'vp8' || (o.soft && want - vt.size.length < want * 0.03 + 3) ? 0 : want - vt.size.length, fps: o.fps, audio: list.length > 1 ? o.audio : null };
     } catch (e) { store.drop(); throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); }
     finally { for (const c of [dec, enc]) if (c.state !== 'closed') c.close(); }
   }
-  return { open, still, shown, cut, cutStart, cutBytes, plan, canEncode, make, Problem };
+
+  /* ---------- codecs.wasm: reads what this browser cannot read itself. Loaded only when such a file turns up ---------- */
+  class Line { // one worker, one instance; answers come back in order
+    constructor(w) { this.w = w; this.n = 0; this.wait = new Map(); this.dead = null; w.onmessage = e => { const { id, fault, ...r } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); if (fault) { const x = new Problem(/memory|alloc|OOM|grow/i.test(fault) ? 'memory' : 'broken', fault); p[1](x); this.end(x); } else p[0](r); }; w.onerror = e => { e.preventDefault?.(); this.end(new Problem('codecs', e.message)); }; }
+    call(op, a = {}, move = []) { return this.dead ? Promise.reject(this.dead) : new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, [ok, no]); this.w.postMessage({ id, op, ...a }, move); }); }
+    end(why = new Problem('cancelled')) { if (this.dead) return; this.dead = why; this.w.terminate(); for (const [, no] of this.wait.values()) no(why); this.wait.clear(); }
+  }
+  const Soft = {
+    kit: null, table: null,
+    load() {
+      return this.kit ??= (async () => {
+        const v = document.querySelector('meta[name=build]')?.content, get = async n => { const r = await fetch(n + (v ? '?v=' + v : '')); if (!r.ok) throw new Error(n + ' ' + r.status); return r; };
+        const [js, wasm] = await Promise.all([get('codecs.js').then(r => r.text()), get('codecs.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))]);
+        return { url: URL.createObjectURL(new Blob([js], { type: 'text/javascript' })), wasm };
+      })().catch(e => { this.kit = null; throw new Problem('codecs', String(e?.message || e)); });
+    },
+    async line() { const k = await this.load(), l = new Line(new Worker(k.url)); await l.call('init', { wasm: k.wasm }); return l; },
+    deck() { if (!this.table || this.dead) { this.dead = false; const t = this.table = this.line(); t.then(l => { const end = l.end.bind(l); l.end = w => { if (this.table === t) this.dead = true; end(w); }; }, () => { if (this.table === t) this.dead = true; }); } return this.table; } // shared by the decoders below
+  };
+  // the calls of VideoDecoder and AudioDecoder, answered by the module
+  class SoftDecoder {
+    constructor({ output, error }) { this.out = output; this.err = error; this.state = 'unconfigured'; this.decodeQueueSize = 0; this.todo = []; }
+    configure({ soft, a, b }) { this.state = 'configured'; this.soft = soft; this.line = Soft.deck().then(async d => { const r = await d.call('decoder', { ...soft, a, b, rgba: soft.odd }); if (r.bad) throw new Problem('no-decode', soft.dec); this.d = d; this.h = r.h; }); this.line.catch(e => this.fail(e)); }
+    fail(e) { if (this.state === 'closed' || this.failed) return; this.failed = e; this.err(e); }
+    decode(c) { let data = c.data; if (!data) { data = new Uint8Array(c.byteLength); c.copyTo(data); } if (this.soft.inTurn) (this.turns ||= []).push(c.timestamp); this.todo.push({ data, pts: c.timestamp, key: c.type === 'key' }); this.decodeQueueSize++; this.line = this.line.then(() => this.go()); this.line.catch(e => this.fail(e)); }
+    async go(end) {
+      if (this.state === 'closed') return; const list = this.todo.splice(0, this.soft.sound ? 64 : 4); if (!list.length && !end) return; const r = await this.d.call('decode', { h: this.h, list, end: !!end && !this.todo.length }); this.decodeQueueSize -= list.length;
+      for (const f of r.out) { if (this.state === 'closed') return; if (this.turns) { if (!this.turns.length) continue; f.pts = this.turns.shift(); } this.out(f.rate ? { numberOfFrames: f.n, numberOfChannels: f.ch, sampleRate: f.rate, timestamp: f.pts, copyTo: (to, { planeIndex: k }) => to.set(new Float32Array(f.data.buffer, k * f.n * 4, f.n)), close() { } } : this.frame(f)); }
+      if (end && this.todo.length) return this.go(end);
+    }
+    frame(f) {
+      if (this.soft.odd) return new VideoFrame(f.data, { format: 'RGBA', codedWidth: f.w, codedHeight: f.h, timestamp: f.pts });
+      const hd = f.matrix === 1 || (f.matrix === 2 && f.h >= 720), space = f.matrix === 9 ? { primaries: 'bt2020', transfer: 'bt709', matrix: 'bt2020-ncl' } : hd ? { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709' } : { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m' };
+      return new VideoFrame(f.data, { format: 'I420', codedWidth: f.w, codedHeight: f.h, timestamp: f.pts, colorSpace: { ...space, fullRange: false } });
+    }
+    flush() { const p = this.line = this.line.then(() => this.go(true)); return p.catch(e => { this.fail(e); throw e; }); }
+    close() { this.state = 'closed'; this.line?.catch(() => { }).then(() => { if (this.h != null) this.d.call('free', { h: this.h }).catch(() => { }); }); }
+  }
+  // the calls of AudioEncoder for browsers that cannot make AAC
+  class SoftAac {
+    constructor({ output, error }) { this.out = output; this.err = error; this.state = 'unconfigured'; this.encodeQueueSize = 0; }
+    configure(c) { this.state = 'configured'; this.line = Soft.line().then(async l => { this.l = l; if (this.state === 'closed') return l.end(); const r = await l.call('encoder', { kind: 1, rate: c.sampleRate, ch: c.numberOfChannels, kbps: c.bitrate / 1000 }); this.head = r.head; }); this.line.catch(e => this.err(e)); }
+    encode(a) { this.encodeQueueSize++; this.line = this.line.then(() => this.go(a.data, a.numberOfFrames)); this.line.catch(e => this.err(e)); }
+    async go(data, n, end) { const r = await this.l.call('encode', { data, n, end }); if (n) this.encodeQueueSize--; for (let i = 0, p = 0; i < r.sizes.length; i += 2) { const b = r.out.subarray(p, p += r.sizes[i]); this.out({ byteLength: b.length, copyTo: to => to.set(b) }, { decoderConfig: { description: this.head } }); } }
+    flush() { return this.line = this.line.then(() => this.go(new Float32Array(0), 0, 'yes')); }
+    close() { this.state = 'closed'; this.l?.end(); }
+  }
+  const NAMES = { mpeg1video: 'MPEG-1', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4', msmpeg4v1: 'MPEG-4 v1', msmpeg4v2: 'MPEG-4 v2', msmpeg4v3: 'DivX 3', wmv1: 'WMV 7', wmv2: 'WMV 8', wmv3: 'WMV 9', vc1: 'VC-1', h263: 'H.263', h263p: 'H.263', h263i: 'H.263', h261: 'H.261', flv1: 'Sorenson', theora: 'Theora', vp6f: 'VP6', vp6: 'VP6', mjpeg: 'MJPEG', dvvideo: 'DV', cinepak: 'Cinepak', prores: 'ProRes', svq1: 'Sorenson', svq3: 'Sorenson 3', gif: 'GIF', hevc: 'H.265', h264: 'H.264', wmav1: 'WMA', wmav2: 'WMA', wmapro: 'WMA Pro', wmalossless: 'WMA Lossless', wmavoice: 'WMA Voice', amr_nb: 'AMR', amr_wb: 'AMR-WB', dts: 'DTS', ape: 'APE', wavpack: 'WavPack', tta: 'TTA', aac: 'AAC', mp3: 'MP3', mp2: 'MP2', flac: 'FLAC', alac: 'ALAC', vorbis: 'Vorbis', opus: 'Opus', ac3: 'AC-3', eac3: 'E-AC-3', truehd: 'TrueHD' };
+  const nameOf = c => NAMES[c] || (/^pcm|^adpcm/.test(c) ? c.startsWith('p') ? 'PCM' : 'ADPCM' : /^rv|^cook|^ra_/.test(c) ? 'Real' : c.toUpperCase());
+  // decoder of the module for a track one of the readers above found
+  const softSound = t => {
+    if (t.soft) return t.soft; const dec = { aac: 'aac', mpa: t.info.layer === 2 ? 'mp2float' : 'mp3float', opus: 'opus', vorbis: 'vorbis', 'ac-3': 'ac3', 'ec-3': 'eac3', flac: 'flac', alac: 'alac' }[t.codec]; if (!dec) return null;
+    const extra = t.codec === 'alac' && t.priv ? concat([u32(t.priv.length + 12), str('alac'), zero(4), t.priv]) : t.codec === 'aac' ? t.info.asc || new Uint8Array([(t.info.obj << 3) | (t.info.ri >> 1), ((t.info.ri & 1) << 7) | (t.info.ch << 3)]) : t.priv || null; return { dec, extra, sound: true };
+  };
+  const softVideo = o => { const t = o.list[0].track; if (t.soft) return t.soft; const dec = { h264: 'h264', h265: 'hevc', vp8: 'vp8', vp9: 'vp9' }[t.codec]; return dec ? { dec, extra: COPY.includes(t.codec) ? confOf(t) : null } : null; };
+  const videoDecoder = (o, on) => new (o.soft ? SoftDecoder : VideoDecoder)(on);
+
+  /* reads the packets of the best picture track and the best sound track of any file the module knows; want: 'audio' for the sound only */
+  async function softOpen(file, { progress = () => { }, cancelled = () => false, want = null } = {}) {
+    const l = await Soft.line(), stores = [];
+    try {
+      const { info, bad } = await l.call('open', { blob: file, name: file.name || '' }); if (!info) throw new Problem('not-ts', String(bad));
+      const S = info.streams.map((s, i) => ({ ...s, i })), vids = S.filter(s => s.type === 'video' && !s.cover && s.w > 0), auds = S.filter(s => s.type === 'audio' && s.rate > 0 && s.ch > 0), best = (l, k) => l.filter(s => s.dec).sort((a, b) => b.on - a.on || k(b) - k(a))[0];
+      const v = want === 'audio' ? null : best(vids, s => s.w * s.h), a = best(auds, s => s.ch); if (!v) { if (want === 'audio') { if (!a) return null; } else if (a) return { sound: { file, info, s: a, cover: S.find(s => s.cover && s.coverSize)?.cover || null } }; else throw vids.length ? new Problem('video-codec', vids.map(s => nameOf(s.codec)).join(', ')) : new Problem('no-video'); }
+      const tracks = [v, a].filter(Boolean).map(s => {
+        const video = s.type === 'video', t = newTrack(s.type, 'soft', video ? { w: s.w, h: s.h, depth: 8, sar: s.sar[0] > 0 && s.sar[1] > 0 && s.sar[0] !== s.sar[1] ? s.sar : null, rot: (Math.round(s.rot / 90) * 90 + 720) % 360 } : { rate: s.rate, ch: s.ch }); t.i = s.i; t.at = []; t.kinds = []; t.label = nameOf(s.codec);
+        const avc = video && s.extra?.[0] === 1 && s.extra.length > 6; if (avc && (s.codec === 'h264' || s.codec === 'hevc')) { t.codec = s.codec === 'h264' ? H264 : H265; t.conf = s.extra; t.info.depth = t.codec === H265 ? 8 + (s.extra[17] & 7) : s.extra[1] === 110 ? 10 : 8; return t; }
+        if (s.codec === 'aac' && s.extra?.length > 1) { t.codec = 'aac'; t.info = aacInfo(s.extra); return t; }
+        t.soft = { dec: s.dec, extra: s.extra, tag: s.tag, align: s.align, bits: s.bits, kbps: s.kbps, sound: !video, odd: video && !!((s.w | s.h) & 1) }; return t;
+      });
+      const store = new Store(); stores.push(store); if (file.size > DISK_FROM) await store.useDisk(); let read = 0;
+      for (let done = false; !done;) {
+        const r = await l.call('read', { room: 3e6, kinds: !!v, want: tracks.map(t => t.i) }); done = r.done;
+        for (const p of r.list) { const t = tracks.find(t => t.i === p.track); if (p.pal && t.soft) t.soft.pal ??= p.pal; t.at.push(store.size); store.put(p.data); t.size.push(p.data.length); t.bytes += p.data.length; t.key.push(t.kind === 'audio' || p.key); t.kinds.push(p.kind); read += p.data.length; if (t.kind === 'audio') { t.pts.push(Number.isFinite(p.pts) ? Math.round(p.pts) : Number.isFinite(p.dts) ? Math.round(p.dts) : null); t.dts.push(Math.round(p.dur * t.info.rate / HZ)); } else { t.pts.push(p.pts); t.dts.push(p.dts); } }
+        await store.io; progress(Math.min(1, read / file.size)); if (cancelled()) throw new Problem('cancelled');
+      }
+      const V = tracks.find(t => t.kind === 'video'), A = tracks.find(t => t.kind === 'audio' && t.size.length); if (V) untangle(V, v.fps, info.format === 'avi'); if (V && !V.size.length) throw new Problem('broken'); if (!V && !A) return null;
+      await store.close(); if (V && !V.key.some(Boolean)) V.key[0] = true; if (V && V.codec === 'soft') V.key[0] = true;
+      if (A) fill(A); if (!V) { return { x: { track: A, times: audioTimes(A), at: A.at, blob: new Blob(store.parts), base: 0, drop: () => store.drop() } }; }
+      const r = settle(A ? [V, A] : [V], { bad: { v: [], a: auds.length && !a ? auds.map(s => nameOf(s.codec)) : [] }, short: false }); return { source: { blob: new Blob(store.parts), base: 0, drop: () => store.drop() }, list: r.list, notes: r.notes };
+    } catch (e) { stores.forEach(s => s.drop()); throw e; } finally { l.end(); }
+  }
+  const fill = a => { // how long each packet lasts, from the moment of the next one where the file says so; short rounding errors would add up
+    if (a.codec === 'soft') { let last = -Infinity; a.pts.forEach((p, i) => { if (p != null) if (p > last) last = p; else a.pts[i] = null; }); }
+    if (a.codec === 'soft') for (let i = 0; i < a.dts.length;) { let k = i + 1; while (k < a.pts.length && a.pts[k] == null) k++; if (k < a.pts.length && a.pts[i] != null && a.pts[k] > a.pts[i]) { const all = (a.pts[k] - a.pts[i]) * a.info.rate / HZ; if (all < a.info.rate * 0.5 * (k - i)) for (let j = i; j < k; j++) a.dts[j] = Math.round(all * (j - i + 1) / (k - i)) - Math.round(all * (j - i) / (k - i)); } i = k; }
+    for (let i = 0; i < a.dts.length; i++) if (!a.dts[i]) a.dts[i] = a.dts[i - 1] || 1024;
+  };
+  // display times that a file leaves out: from the storing order and the kind of each picture
+  function untangle(t, fps, avi) {
+    const n = t.size.length, step = fps > 0 && fps < 1000 ? HZ / fps : 3000, ok = Number.isFinite; let last = -step;
+    for (let i = 0; i < n; i++) { if (!ok(t.dts[i])) t.dts[i] = ok(t.pts[i]) && !t.kinds.includes(3) ? t.pts[i] : last + step; last = t.dts[i]; }
+    const gaps = t.pts.some(p => !ok(p)); if (gaps) { if (t.kinds.includes(3)) for (let i = 0; i < n; i++) { if (ok(t.pts[i])) continue; if (t.kinds[i] === 3) t.pts[i] = t.dts[i]; else { let k = i + 1; while (k < n && t.kinds[k] === 3) k++; t.pts[i] = k < n ? t.dts[k] : t.dts[n - 1] + step; } } else for (let i = 0; i < n; i++) if (!ok(t.pts[i])) t.pts[i] = t.dts[i]; }
+    if (avi && t.soft && (t.size.some(z => z <= 10) || /^(h264|hevc)$/.test(t.soft.dec))) { t.pts = t.dts.slice(); t.soft.inTurn = true; } // two pictures in one packet, or an order this file does not tell: they come out of the decoder in the right order, one for each packet
+    else if (gaps || avi) { const late = t.pts.reduce((a, b) => Math.min(a, b)) - t.dts[0]; if (late > 0) for (let i = 0; i < n; i++) t.pts[i] -= late; } // the first picture shows at once, not after the wait that storing out of order costs
+    for (let i = 0; i < n; i++) { t.pts[i] = Math.round(t.pts[i]); t.dts[i] = Math.round(t.dts[i]); } t.noDts = true; const seen = new Set(); for (let i = 0; i < n; i++) { while (seen.has(t.pts[i])) t.pts[i]++; seen.add(t.pts[i]); }
+  }
+
+  /* ---------- sound files ---------- */
+  const EXT = { mp3: ['MP3', 'audio/mpeg'], m4a: ['M4A', 'audio/mp4'], wav: ['WAV', 'audio/wav'], flac: ['FLAC', 'audio/flac'] };
+  const le = (n, v) => Uint8Array.from({ length: n }, (_, i) => Math.floor(v / 2 ** (8 * i)) & 255), utf = s => new TextEncoder().encode(s);
+  async function openSound({ file, info, s, cover }, { progress = () => { }, cancelled = () => false } = {}) {
+    const tag = new Audio(), url = URL.createObjectURL(file), plays = await new Promise(ok => { const t = setTimeout(() => ok(false), 4000), end = v => { clearTimeout(t); ok(v); }; tag.onloadedmetadata = () => end(tag.duration > 0 && !tag.videoWidth); tag.onerror = () => end(false); tag.preload = 'metadata'; tag.src = url; }); tag.removeAttribute('src'); URL.revokeObjectURL(url);
+    const l = await Soft.line(), store = plays ? null : new Store(), guess = info.seconds || 0, peaks = []; let r;
+    try {
+      const one = guess > 1800 ? 1 : 2, st = await l.call('start', { blob: file, name: file.name || '', track: s.i, out: { kind: 'look', wav: !plays, ch: plays ? 0 : one } }); if (st.bad) throw new Problem('broken'); if (store && guess > 200) await store.useDisk();
+      for (let done = false; !done;) { r = await l.call('step', { room: 20 }); done = r.done; for (const p of r.peaks) peaks.push(p); if (store) { store.put(r.out); await store.io; } progress(Math.min(1, guess ? r.at / guess : 0.5)); if (cancelled()) throw new Problem('cancelled'); }
+      if (!r.at || !r.inrate) throw new Problem('broken'); let play = null; if (store) { await store.close(); play = new Blob([wavHead(r.rate, r.ch, 16, store.size), ...store.parts], { type: 'audio/wav' }); }
+      const tags = {}; for (const m of [s.tags, info.tags]) for (const k in m) if (m[k].trim()) tags[k.toLowerCase()] = m[k]; for (const k of ['major_brand', 'minor_version', 'compatible_brands', 'encoder', 'handler_name', 'vendor_id', 'creation_time', 'language', 'duration']) delete tags[k];
+      return { file, i: s.i, codec: s.codec, label: nameOf(s.codec), seconds: r.at, rate: r.inrate, ch: r.inch, bits: s.bits, lossless: !!s.lossless || /^pcm/.test(s.codec), kbps: s.kbps || Math.round(file.size * 8 / r.at / 1000), format: info.format, extra: s.extra, tags, cover, peaks, play, drop: () => store?.drop() };
+    } catch (e) { store?.drop(); throw e; } finally { l.end(); }
+  }
+  const wavHead = (rate, ch, bits, n) => { const f = bits === 32 ? 3 : 1, w = bits / 8; return concat([str('RIFF'), le(4, Math.min(0xffffffff, n + 36)), str('WAVEfmt '), le(4, 16), le(2, f), le(2, ch), le(4, rate), le(4, rate * ch * w), le(2, ch * w), le(2, bits), str('data'), le(4, Math.min(0xffffffff, n))]); };
+  const picType = d => d[0] === 0x89 ? 'image/png' : 'image/jpeg';
+  function id3({ tags = {}, cover }) {
+    const wide = s => { const o = new Uint8Array(s.length * 2 + 2); o[0] = 255; o[1] = 254; for (let i = 0; i < s.length; i++) { o[i * 2 + 2] = s.charCodeAt(i) & 255; o[i * 2 + 3] = s.charCodeAt(i) >> 8; } return o; }, fr = (id, ...k) => { const b = concat([zero(0), ...k]); return concat([str(id), u32(b.length), zero(2), b]); }, o = [];
+    for (const [k, id] of Object.entries({ title: 'TIT2', artist: 'TPE1', album: 'TALB', album_artist: 'TPE2', composer: 'TCOM', genre: 'TCON', track: 'TRCK', disc: 'TPOS', copyright: 'TCOP' })) if (tags[k]) o.push(fr(id, u8(1), wide(tags[k]))); const y = (tags.date || tags.year || '').match(/\d{4}/)?.[0]; if (y) o.push(fr('TYER', u8(1), wide(y)));
+    if (tags.comment) o.push(fr('COMM', u8(1), str('und'), wide(''), zero(2), wide(tags.comment))); const words0 = tags.lyrics || Object.keys(tags).filter(k => k.startsWith('lyrics')).map(k => tags[k])[0]; if (words0) o.push(fr('USLT', u8(1), str('und'), wide(''), zero(2), wide(words0))); if (cover) o.push(fr('APIC', u8(0), str(picType(cover) + '\0'), u8(3, 0), cover));
+    if (!o.length) return zero(0); const b = concat(o), n = b.length; return concat([str('ID3'), u8(3, 0, 0, (n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127), b]);
+  }
+  function ilst({ tags = {}, cover }) {
+    const data = (type, d) => box('data', u32(type), u32(0), d), o = []; for (const [k, id] of Object.entries({ title: '\xa9nam', artist: '\xa9ART', album: '\xa9alb', album_artist: 'aART', composer: '\xa9wrt', genre: '\xa9gen', date: '\xa9day', comment: '\xa9cmt', lyrics: '\xa9lyr' })) if (tags[k]) o.push(box(id, data(1, utf(tags[k]))));
+    const n = (tags.track || '').match(/(\d+)(?:\/(\d+))?/); if (n) o.push(box('trkn', data(0, concat([u16(0), u16(+n[1]), u16(+(n[2] || 0)), u16(0)])))); if (cover) o.push(box('covr', data(picType(cover) === 'image/png' ? 14 : 13, cover)));
+    return o.length ? box('udta', full('meta', 0, 0, full('hdlr', 0, 0, u32(0), str('mdir'), str('appl'), zero(9)), box('ilst', ...o))) : null;
+  }
+  function flacHead(info, { tags = {}, cover }) {
+    const blk = (type, d, last) => concat([u8(type | (last ? 128 : 0), d.length >> 16, d.length >> 8, d.length), d]), T = { track: 'TRACKNUMBER', disc: 'DISCNUMBER', album_artist: 'ALBUMARTIST' }, list = Object.entries(tags).map(([k, v]) => utf((T[k] || k.toUpperCase()) + '=' + v)), me = utf('codecs');
+    const note = concat([le(4, me.length), me, le(4, list.length), ...list.flatMap(b => [le(4, b.length), b])]), type = cover && picType(cover), pic = cover && cover.length < 16e6 ? concat([u32(3), u32(type.length), str(type), u32(0), u32(0), u32(0), u32(24), u32(0), u32(cover.length), cover]) : null;
+    return concat([str('fLaC'), blk(0, info.slice(-34)), blk(4, note, !pic), ...(pic ? [blk(6, pic, true)] : [])]);
+  }
+  // an MP3 made of copied frames gets a first silent frame that tells players its length and lets them jump
+  function xing(first, sizes) {
+    const h = mpa(first, 0); if (!h) return null; const v1 = ((first[1] >> 3) & 3) === 3, mono = first[3] >> 6 === 3, side = v1 ? (mono ? 17 : 32) : mono ? 9 : 17, hd = first.slice(0, 4); hd[1] |= 1; let len = 0; for (let k = 14; k > 4; k--) { const t = hd.slice(); t[2] = (k << 4) | (hd[2] & 12); const q = mpa(concat([t, zero(4)]), 0); if (q && q.len >= 4 + side + 120) { len = q.len; hd[2] = t[2]; } } if (!len) return null;
+    const o = new Uint8Array(len), total = sizes.reduce((a, b) => a + b, len), p = 4 + side; o.set(hd); o.set(str('Xing'), p); o.set(u32(7), p + 4); o.set(u32(sizes.length), p + 8); o.set(u32(total), p + 12); let at = len, i = 0; const N = sizes.length; for (let k = 0; k < 100; k++) { while (i < k * N / 100) at += sizes[i++]; o[p + 16 + k] = Math.min(255, Math.floor(at * 256 / total)); } return o;
+  }
+  const keepsAs = s => ({ mp3: 'mp3', aac: 'm4a' })[s.codec]; // kinds of sound that can be cut without being made again
+  // src: what openSound() gave, or { file } of a clip whose sound is wanted. out: mp3, m4a, wav, flac; kbps 0 keeps the sound as it is
+  async function sound(src, { out = 'mp3', kbps = 320, from = 0, to = Infinity, tags = src.tags, cover = src.cover } = {}, { progress = () => { }, cancelled = () => false } = {}) {
+    const l = await Soft.line(), store = new Store(), copy = !kbps && keepsAs(src) === out, span = Math.max(0.01, Math.min(to, src.seconds) - from), what = { tags, cover };
+    try {
+      const deep = src.lossless && src.bits > 16, bits = deep ? 24 : 16, st = await l.call('start', { blob: src.file, name: src.file.name || '', track: src.i, from, to, out: copy ? { kind: 'copy' } : { kind: { mp3: 0, m4a: 1, flac: 2, wav: 3 }[out], kbps: kbps || 320, bits } });
+      if (st.bad) throw st.bad === -4 ? new Problem('no-sound') : new Problem('broken', String(st.bad)); if (span > 1500 || src.file.size > DISK_FROM) await store.useDisk();
+      const sizes = [], durs = []; let r, strip = 0, asc = null, first = null, got = 0;
+      for (let done = false; !done;) {
+        r = await l.call('step', { room: 10 }); done = r.done; let data = r.out; if (copy && out === 'm4a' && data.length && !src.extra?.length) { const h = adts(data, 0); if (h) { strip = 1; asc ??= u8((h.obj << 3) | (h.ri >> 1), ((h.ri & 1) << 7) | (h.ch << 3)); } }
+        if (strip) { const parts = []; for (let i = 0, p = 0; i < r.sizes.length; p += r.sizes[i], i += 2) { const h = adts(data, p), k = h ? h.head : 0; parts.push(data.subarray(p + k, p + r.sizes[i])); sizes.push(r.sizes[i] - k); durs.push(1024); } data = concat([zero(0), ...parts]); }
+        else for (let i = 0; i < r.sizes.length; i += 2) { sizes.push(r.sizes[i]); durs.push(r.sizes[i + 1]); }
+        if (!first && data.length > 4) first = data.slice(0, 4096); store.put(data); await store.io; got = r.made; progress(Math.min(1, Math.max(0, (r.at - from) / span))); if (cancelled()) throw new Problem('cancelled');
+      }
+      if (!store.size) throw new Problem('no-sound'); await store.close(); const seconds = copy ? r.made : r.made / r.rate, facts = { seconds, rate: r.rate || src.rate, ch: r.ch || src.ch, kbps: copy ? src.kbps : r.kbps, drop: () => store.drop() }; let blob;
+      if (out === 'mp3') { const whole = new Blob(store.parts), x = copy ? xing(first, sizes) : null; blob = copy ? new Blob([id3(what), ...(x ? [x] : []), whole], { type: 'audio/mpeg' }) : new Blob([id3(what), ...(r.tag ? [r.tag, whole.slice(r.tag.length)] : [whole])], { type: 'audio/mpeg' }); }
+      else if (out === 'wav') blob = new Blob([wavHead(r.rate, r.ch, bits, store.size), ...store.parts], { type: 'audio/wav' });
+      else if (out === 'flac') blob = new Blob([flacHead(r.head, what), ...store.parts], { type: 'audio/flac' });
+      else {
+        const rate = copy ? src.rate : r.rate, per = 1024, info = copy ? aacInfo(src.extra?.length ? src.extra : asc) : { ...aacInfo(r.head), rate }, skip = copy ? 0 : r.delay, t = { kind: 'audio', codec: 'aac', info, size: sizes, key: sizes.map(() => true), bytes: store.size }, at = []; let p = 0; for (const n of sizes) { at.push(p); p += n; }
+        const total = sizes.length * per; blob = new Blob([writeMp4([{ track: t, at, times: { scale: info.rate, dur: new Array(sizes.length).fill(per), ctts: null, start: 0, skip, length: copy ? total * HZ / info.rate : Math.min(r.made, total - skip) * HZ / rate, total } }], store, 0, ilst(what)).head, ...store.parts], { type: 'audio/mp4' });
+      }
+      await readable(blob); return { blob, ...facts };
+    } catch (e) { store.drop(); throw e; } finally { l.end(); }
+  }
+
+  return { open, sound, Soft, nameOf, still, shown, cut, cutStart, cutBytes, plan, canEncode, make, Problem };
+})();
+
+/* Pictures: finds out what a file is by its content, reads it with the browser or with codecs.wasm, crops, resizes and writes JPEG or PNG
+   in strips, so big phone photos never need one huge canvas. Date, place and colour profile go along. */
+const Photo = (() => {
+  const { Problem, Soft } = Engine;
+  const cat = l => { let n = 0; for (const p of l) n += p.length; const o = new Uint8Array(n); n = 0; for (const p of l) { o.set(p, n); n += p.length; } return o; };
+  const asc = s => Uint8Array.from(s, c => c.charCodeAt(0)), b16 = v => new Uint8Array([v >> 8, v]), b32 = v => new Uint8Array([v >>> 24, v >>> 16, v >>> 8, v]), chars = (d, p, n) => String.fromCharCode(...d.subarray(p, p + n));
+  const r16 = (d, p) => (d[p] << 8) | d[p + 1], r32 = (d, p) => ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | d[p + 3]) >>> 0, tick = () => new Promise(r => setTimeout(r));
+  const bytes = async (b, a = 0, z = b.size) => new Uint8Array(await b.slice(a, z).arrayBuffer());
+  const LABEL = { jpeg: 'JPEG', png: 'PNG', gif: 'GIF', webp: 'WebP', bmp: 'BMP', heic: 'HEIC', avif: 'AVIF', tiff: 'TIFF', psd: 'PSD', jp2: 'JPEG 2000', ico: 'ICO', svg: 'SVG', jxl: 'JPEG XL', pnm: 'PNM', dds: 'DDS', pcx: 'PCX', tga: 'TGA', raw: 'RAW' };
+
+  /* ---------- what is it ---------- */
+  async function sniff(file) {
+    const d = await bytes(file, 0, Math.min(file.size, 4096)); if (d.length < 8) return null; const s = chars(d, 0, 16), ext = file.name?.match(/\.(\w+)$/)?.[1].toLowerCase();
+    if (d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff) return 'jpeg'; if (s.startsWith('\x89PNG')) return 'png'; if (s.startsWith('GIF8')) return (await moving(file)) ? null : 'gif'; if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'webp'; if (s.startsWith('8BPS')) return 'psd';
+    if (s.slice(4, 8) === 'ftyp') { const all = chars(d, 8, Math.min(r32(d, 0), 256) - 8); if (/^crx/.test(all)) return 'raw'; if (/^(avif|avis)/.test(all) || (/^(mif1|miaf|msf1)/.test(all) && /avif/.test(all))) return 'avif'; if (/^(hei[cxms]|hev[cxms]|mif1|msf1)/.test(all)) return 'heic'; return null; }
+    if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return /^(dng|cr2|nef|nrw|arw|sr2|srf|orf|rw2|pef|srw|raf|3fr|iiq|erf|mos|kdc|dcr)$/.test(ext) ? 'raw' : 'tiff'; if (s.startsWith('FUJIFILMCCD') || s.startsWith('IIU\0') || s.startsWith('IIRO') || s.startsWith('MMOR')) return 'raw';
+    if (s.startsWith('\0\0\0\x0cjP  ') || (d[0] === 0xff && d[1] === 0x4f && d[2] === 0xff && d[3] === 0x51)) return 'jp2'; if ((d[0] === 0xff && d[1] === 0x0a) || s.startsWith('\0\0\0\x0cJXL ')) return 'jxl'; if (s.startsWith('BM') && r32(d, 6) === 0) return 'bmp'; if (s.startsWith('\0\0\x01\0') && d[4] && !d[5]) return 'ico';
+    if (/^P[1-7]\s/.test(s)) return 'pnm'; if (s.startsWith('DDS ')) return 'dds'; if (d[0] === 10 && d[1] <= 5 && d[2] === 1 && ext === 'pcx') return 'pcx'; if (ext === 'tga') return 'tga'; const t = new TextDecoder().decode(d); if (/^\s*(<\?xml|<!--|<!DOCTYPE svg|<svg)/i.test(t) && /<svg[\s>]/i.test(t)) return 'svg'; return null;
+  }
+  async function moving(file) { // more than one picture in the GIF makes it a clip
+    const d = await bytes(file), table = v => v & 128 ? 3 << ((v & 7) + 1) : 0; let p = 13 + table(d[10]), n = 0; while (p < d.length && d[p] !== 0x3b) { if (d[p] === 0x2c) { if (++n > 1) return true; p += 10 + table(d[p + 9]) + 1; } else if (d[p] === 0x21) p += 2; else break; while (d[p]) p += d[p] + 1; p++; } return false;
+  }
+
+  /* ---------- date, place, camera: read from any file that carries them, written anew without the old thumbnail ---------- */
+  const SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8], KEEP = new Set([0x10e, 0x10f, 0x110, 0x11a, 0x11b, 0x128, 0x131, 0x132, 0x13b, 0x13c, 0x8298, 0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f]);
+  function readExif(d) {
+    const le = d[0] === 0x49, v = new DataView(d.buffer, d.byteOffset, d.length), out = { le, main: [], exif: [], gps: [], turn: 1, icc: null, tags: new Map() };
+    const walk = (at, use) => { if (!at || at + 2 > d.length) return; const n = v.getUint16(at, le); for (let i = 0, p = at + 2; i < n && p + 12 <= d.length; i++, p += 12) { const tag = v.getUint16(p, le), type = v.getUint16(p + 2, le), count = v.getUint32(p + 4, le), size = (SIZE[type] || 0) * count, q = size > 4 ? v.getUint32(p + 8, le) : p + 8; if (!size || q + size > d.length) continue; use(tag, type, count, d.subarray(q, q + size), q); } };
+    const num = (type, q) => type === 3 ? v.getUint16(q, le) : v.getUint32(q, le); let e = 0, g = 0;
+    try { walk(v.getUint32(4, le), (tag, type, count, x, q) => { if (tag === 0x112) out.turn = num(type, q); else if (tag === 0x8769) e = num(type, q); else if (tag === 0x8825) g = num(type, q); else if (tag === 0x8773) out.icc = x.slice(); else if (tag === 0x15b) out.tables = x.slice(); else if ([0x111, 0x117, 0x144, 0x145].includes(tag)) out[tag] = Array.from({ length: count }, (_, i) => num(type, q + i * SIZE[type])); else if (KEEP.has(tag)) out.main.push([tag, type, count, x.slice()]); if (type === 3 || type === 4) out.tags.set(tag, num(type, q)); }); walk(e, (tag, type, count, x) => { if (tag !== 0x927c && tag !== 0xa005 && tag !== 0xa002 && tag !== 0xa003 && x.length < 4000) out.exif.push([tag, type, count, x.slice()]); }); walk(g, (tag, type, count, x) => out.gps.push([tag, type, count, x.slice()])); } catch { }
+    return out;
+  }
+  function writeExif(x, w, h) {
+    if (!x || !(x.main.length + x.exif.length + x.gps.length)) return null; const n = (v, k) => { const o = new Uint8Array(k); for (let i = 0; i < k; i++) o[x.le ? i : k - 1 - i] = v >>> (8 * i); return o; };
+    const main = [...x.main, [0x112, 3, 1, n(1, 2)], [0x8769, 4, 1, n(0, 4)], ...(x.gps.length ? [[0x8825, 4, 1, n(0, 4)]] : [])], exif = [...x.exif, [0xa002, 4, 1, n(w, 4)], [0xa003, 4, 1, n(h, 4)]], sort = l => l.sort((a, b) => a[0] - b[0]), len = l => 6 + l.length * 12 + l.reduce((s, t) => s + (t[3].length > 4 ? t[3].length + (t[3].length & 1) : 0), 0);
+    const a = 8, b = a + len(main), c = b + len(exif); main.find(t => t[0] === 0x8769)[3] = n(b, 4); if (x.gps.length) main.find(t => t[0] === 0x8825)[3] = n(c, 4);
+    const dir = (l, at) => { sort(l); const head = [n(l.length, 2)], tail = []; let q = at + 6 + l.length * 12; for (const [tag, type, count, v] of l) { let val = v; if (v.length > 4) { val = n(q, 4); const k = v.length & 1 ? cat([v, new Uint8Array(1)]) : v; tail.push(k); q += k.length; } else if (v.length < 4) val = cat([v, new Uint8Array(4 - v.length)]); head.push(n(tag, 2), n(type, 2), n(count, 4), val); } return cat([...head, n(0, 4), ...tail]); };
+    const o = cat([asc(x.le ? 'II' : 'MM'), n(42, 2), n(8, 4), dir(main, a), dir(exif, b), x.gps.length ? dir(x.gps, c) : new Uint8Array(0)]); return o.length < 60000 ? o : null;
+  }
+
+  /* ---------- colour ---------- */
+  const XYZ = { p3: [[0.51512, 0.2412, -0.00105], [0.29198, 0.69225, 0.04189], [0.1571, 0.06657, 0.78407]], srgb: [[0.43607, 0.22249, 0.01392], [0.38515, 0.71687, 0.09708], [0.14307, 0.06061, 0.7141]] };
+  function spaceOf(icc) { // 'srgb', 'p3', 'other' (some other RGB) or null for grey and print colours
+    if (!icc || icc.length < 132) return 'srgb'; if (chars(icc, 16, 4) !== 'RGB ') return null; const at = {}; for (let i = 0, n = Math.min(100, r32(icc, 128)); i < n; i++) at[chars(icc, 132 + i * 12, 4)] = r32(icc, 136 + i * 12); if (!at.rXYZ || !at.gXYZ) return 'other';
+    const get = p => [8, 12, 16].map(k => (r32(icc, p + k) | 0) / 65536), near = m => [at.rXYZ, at.gXYZ, at.bXYZ].every((p, i) => get(p).every((v, k) => Math.abs(v - m[i][k]) < 0.012)); return near(XYZ.srgb) ? 'srgb' : near(XYZ.p3) ? 'p3' : 'other';
+  }
+  const P3 = (() => { let made; return () => made ??= (() => { // a small Display P3 profile
+    const fix = v => b32(Math.round(v * 65536)), xyz = m => cat([asc('XYZ '), b32(0), ...m.map(fix)]), text = s => cat([asc('mluc'), b32(0), b32(1), b32(12), asc('enUS'), b32(s.length * 2), b32(28), Uint8Array.from([...s].flatMap(c => [0, c.charCodeAt(0)]))]);
+    const curve = cat([asc('para'), b32(0), b16(3), b16(0), ...[2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045].map(fix)]), parts = [['desc', text('Display P3')], ['cprt', text('Public domain')], ['wtpt', cat([asc('XYZ '), b32(0), ...[0xf6d6, 0x10000, 0xd32d].map(b32)])], ['rXYZ', xyz(XYZ.p3[0])], ['gXYZ', xyz(XYZ.p3[1])], ['bXYZ', xyz(XYZ.p3[2])], ['rTRC', curve], ['gTRC', null], ['bTRC', null], ['chad', cat([asc('sf32'), b32(0), ...[1.04788, 0.02292, -0.0502, 0.02959, 0.99048, -0.01706, -0.00923, 0.01508, 0.75168].map(fix)])]];
+    const table = [], data = []; let q = 132 + parts.length * 12, last; for (const [k, d] of parts) { if (d) { const pad = (4 - d.length % 4) % 4; last = [q, d.length]; data.push(d, new Uint8Array(pad)); q += d.length + pad; } table.push(asc(k), b32(last[0]), b32(last[1])); }
+    const head = new Uint8Array(128); head.set(b32(q)); head[8] = 4; head.set(asc('mntrRGB XYZ '), 12); head.set([7, 231, 0, 1, 0, 1], 24); head.set(asc('acsp'), 36); head.set(cat([0xf6d6, 0x10000, 0xd32d].map(b32)), 68); return cat([head, b32(parts.length), ...table, ...data]); })(); })();
+  const unzip = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+
+  /* ---------- what travels beside the picture in each kind of file ---------- */
+  async function extras(file, kind) {
+    const o = { exif: null, icc: null, lossless: ['png', 'bmp', 'tiff', 'psd', 'svg', 'ico', 'gif', 'pnm', 'pcx', 'tga', 'dds'].includes(kind) }, tiff = d => { if (d?.length > 8 && /^(II|MM)$/.test(chars(d, 0, 2))) o.exif = readExif(d); };
+    try {
+      if (kind === 'jpeg') { const icc = []; for (let p = 2; p + 4 < file.size;) { const h = await bytes(file, p, p + 4); if (h[0] !== 0xff) break; if (h[1] === 0xff) { p++; continue; } const n = r16(h, 2); if (h[1] === 0xda) break; if (h[1] === 0xe1 || h[1] === 0xe2) { const d = await bytes(file, p + 4, p + 2 + n); if (h[1] === 0xe1 && !o.exif && chars(d, 0, 6) === 'Exif\0\0') tiff(d.slice(6)); if (h[1] === 0xe2 && chars(d, 0, 12) === 'ICC_PROFILE\0') icc[d[12]] = d.slice(14); } p += 2 + n; } if (icc.length) o.icc = cat(icc.filter(Boolean)); }
+      else if (kind === 'png') { for (let p = 8; p + 8 < file.size;) { const h = await bytes(file, p, p + 8), n = r32(h, 0), t = chars(h, 4, 4), get = () => bytes(file, p + 8, p + 8 + n); if (t === 'eXIf') tiff(await get()); else if (t === 'iCCP') { const d = await get(), z = d.indexOf(0); o.icc = await unzip(d.subarray(z + 2)); } else if (t === 'cICP') { const d = await get(); if (d[0] === 12 || d[0] === 9) o.icc = P3(); } else if (t === 'IEND') break; p += 12 + n; } }
+      else if (kind === 'webp') { for (let p = 12; p + 8 < file.size;) { const h = await bytes(file, p, p + 8), n = h[4] + (h[5] << 8) + (h[6] << 16) + h[7] * 2 ** 24, t = chars(h, 0, 4), get = () => bytes(file, p + 8, p + 8 + n); if (t === 'EXIF') { const d = await get(); tiff(chars(d, 0, 4) === 'Exif' ? d.slice(6) : d); } else if (t === 'ICCP') o.icc = await get(); else if (t === 'VP8L') o.lossless = true; p += 8 + n + (n & 1); } }
+      else if (kind === 'heic' || kind === 'avif') { const m = o.heif = await heif(file); o.icc = m.icc || (m.nclx && (m.nclx[0] === 12 || m.nclx[0] === 9) ? P3() : null); const e = m.items.find(i => i.type === 'Exif'); if (e) { const d = await m.data(e); tiff(d.slice(4 + r32(d, 0))); } }
+      else if (kind === 'tiff') { tiff(await bytes(file)); o.icc = o.exif?.icc || null; }
+      else if (kind === 'psd') { const h = await bytes(file, 0, Math.min(file.size, 4e6)); let p = 26; p += 4 + r32(h, p); const end = p + 4 + r32(h, p); p += 4; while (p + 12 < Math.min(end, h.length) && chars(h, p, 4) === '8BIM') { const id = r16(h, p + 4), nm = h[p + 6] + 1, q = p + 6 + nm + (nm & 1), n = r32(h, q); if (id === 1039) o.icc = h.slice(q + 4, q + 4 + n); if (id === 1058) tiff(h.slice(q + 4, q + 4 + n)); p = q + 4 + n + (n & 1); } }
+    } catch (e) { if (kind === 'heic') throw e; console.warn('extras', e); } return o;
+  }
+
+  /* ---------- HEIC, as phones store photos: a grid of H.265 squares ---------- */
+  async function heif(file) {
+    let meta = null; for (let p = 0; p + 8 <= file.size;) { const h = await bytes(file, p, p + 16); let n = r32(h, 0); if (n === 1) n = r32(h, 8) * 2 ** 32 + r32(h, 12); if (!n) n = file.size - p; if (n < 8) break; if (chars(h, 4, 4) === 'meta') { meta = await bytes(file, p + 12, p + n); break; } p += n; } if (!meta) throw new Problem('broken');
+    const kids = (d, from = 0) => { const o = []; for (let p = from; p + 8 <= d.length;) { let n = r32(d, p); if (!n) n = d.length - p; if (n < 8) break; o.push([chars(d, p + 4, 4), d.subarray(p + 8, p + n)]); p += n; } return o; }, box = (l, k) => l.find(e => e[0] === k)?.[1], top = kids(meta), pitm = box(top, 'pitm'), iinf = box(top, 'iinf'), iloc = box(top, 'iloc'), iprp = kids(box(top, 'iprp') || new Uint8Array(0)), idat = box(top, 'idat'), items = [], by = new Map();
+    for (const [k, d] of kids(iinf, iinf[0] ? 8 : 6)) if (k === 'infe') { const v = d[0], id = v === 3 ? r32(d, 4) : r16(d, 4), t = v === 3 ? 10 : 8, it = { id, type: chars(d, t, 4), refs: {}, props: [] }; items.push(it); by.set(id, it); }
+    { const v = iloc[0], a = iloc[4] >> 4, b = iloc[4] & 15, c = iloc[5] >> 4, x = v ? iloc[5] & 15 : 0; let p = 6; const u = n => { let s = 0; for (let i = 0; i < n; i++) s = s * 256 + iloc[p++]; return s; }; for (let i = 0, n = u(v === 2 ? 4 : 2); i < n; i++) { const id = u(v === 2 ? 4 : 2), how = v ? u(2) & 15 : 0; u(2); const base = u(c), ext = []; for (let k = 0, m = u(2); k < m; k++) { u(x); ext.push([base + u(a), u(b)]); } const it = by.get(id); if (it) { it.how = how; it.ext = ext; } } }
+    const iref = box(top, 'iref'); if (iref) for (const [k, d] of kids(iref, 4)) { const w = iref[0] ? 4 : 2, get = p => w === 4 ? r32(d, p) : r16(d, p), from = by.get(get(0)), n = r16(d, w); if (from) from.refs[k] = Array.from({ length: n }, (_, i) => get(w + 2 + i * w)); }
+    const props = kids(box(iprp, 'ipco') || new Uint8Array(0)); for (const [k, d] of iprp) if (k === 'ipma') { const v = d[0], wide = d[3] & 1; let p = 8; for (let i = 0, n = r32(d, 4); i < n; i++) { const id = v ? r32(d, p) : r16(d, p); p += v ? 4 : 2; const it = by.get(id); for (let j = d[p++]; j > 0; j--) { const q = wide ? r16(d, p) & 0x7fff : d[p] & 127; p += wide ? 2 : 1; if (it && props[q - 1]) it.props.push(props[q - 1]); } } }
+    const main = by.get(pitm[0] ? r32(pitm, 4) : r16(pitm, 4)) || items[0], colr = main.props.filter(e => e[0] === 'colr').map(e => e[1]), icc = colr.find(d => /^(prof|rICC)$/.test(chars(d, 0, 4)))?.slice(4) || null, n = colr.find(d => chars(d, 0, 4) === 'nclx');
+    const data = async it => { const parts = []; for (const [a, z] of it.ext) parts.push(it.how === 1 ? idat.slice(a, a + z) : await bytes(file, a, z ? a + z : file.size)); return cat(parts); };
+    return { items, by, main, icc, nclx: n ? [r16(n, 4), r16(n, 6), r16(n, 8), n[10] >> 7] : null, data };
+  }
+  async function heicPixels(m, hooks) {
+    const it = m.main, spot = i => { const d = i.props.find(e => e[0] === 'ispe')[1]; return [r32(d, 4), r32(d, 8)]; }; let [w, h] = spot(it), cols = 1, tiles = [it], tw = w, th = h;
+    if (it.type === 'grid') { const d = await m.data(it), big = d[1] & 1; cols = d[3] + 1; w = big ? r32(d, 4) : r16(d, 4); h = big ? r32(d, 8) : r16(d, 6); tiles = it.refs.dimg.map(i => m.by.get(i)); [tw, th] = spot(tiles[0]); } if (!tiles.every(t => t?.type === 'hvc1')) throw new Problem('no-decode', 'HEIC'); if (w * h > 1.2e8) throw new Problem('memory');
+    const conf = tiles[0].props.find(e => e[0] === 'hvcC')[1].slice(), deck = await Soft.deck(), nc = m.nclx || (m.icc && [2, 2, 6, 1]), r = await deck.call('decoder', { dec: 'hevc', extra: conf, a: tw, b: th, rgba: true, color: nc ? [nc[2], nc[3]] : null }); if (r.bad) throw new Problem('no-decode', 'HEIC'); const px = new Uint32Array(w * h);
+    try {
+      for (let i = 0; i < tiles.length; i += 12) {
+        const list = []; for (let k = i; k < Math.min(tiles.length, i + 12); k++) list.push({ data: await m.data(tiles[k]), pts: k, key: true }); const { out } = await deck.call('decode', { h: r.h, list, end: true }); if (!out.length) throw new Problem('broken');
+        for (const f of out) { const src = new Uint32Array(f.data.buffer), x0 = f.pts % cols * tw, y0 = Math.floor(f.pts / cols) * th, cw = Math.min(f.w, w - x0); if (cw > 0) for (let y = 0; y < f.h && y0 + y < h; y++) px.set(src.subarray(y * f.w, y * f.w + cw), (y0 + y) * w + x0); } hooks?.progress?.((i + 12) / tiles.length); if (hooks?.cancelled?.()) throw new Problem('cancelled');
+      }
+    } finally { deck.call('free', { h: r.h }).catch(() => { }); }
+    let o = { px, w, h }; for (const [k, d] of it.props) if (k === 'irot') o = spin(o, d[0] & 3 ? [1, 8, 3, 6][d[0] & 3] : 1); else if (k === 'imir') o = spin(o, d[0] & 1 ? 2 : 4); return o;
+  }
+  // puts pixels upright: the eight ways of EXIF
+  function spin({ px, w, h }, way) {
+    if (!(way > 1 && way < 9)) return { px, w, h }; const side = way > 4, W = side ? h : w, H = side ? w : h, o = new Uint32Array(px.length);
+    const at = { 2: (x, y) => y * w + w - 1 - x, 3: (x, y) => (h - 1 - y) * w + w - 1 - x, 4: (x, y) => (h - 1 - y) * w + x, 5: (x, y) => x * w + y, 6: (x, y) => (h - 1 - x) * w + y, 7: (x, y) => (h - 1 - x) * w + w - 1 - y, 8: (x, y) => x * w + w - 1 - y }[way]; for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++) o[q++] = px[at(x, y)]; return { px: o, w: W, h: H };
+  }
+  // the other kinds that browsers leave out are read whole by the module
+  async function softPixels(file, kind) {
+    const dec = { tiff: 'tiff', psd: 'psd', jp2: 'jpeg2000', pnm: { P1: 'pbm', P4: 'pbm', P2: 'pgm', P5: 'pgm', P3: 'ppm', P6: 'ppm', P7: 'pam' }[chars(await bytes(file, 0, 2), 0, 2)], dds: 'dds', pcx: 'pcx', tga: 'targa', bmp: 'bmp', webp: 'webp', png: 'png' }[kind]; if (!dec) throw new Problem('no-decode', LABEL[kind]);
+    const deck = await Soft.deck(), r = await deck.call('decoder', { dec, a: 0, b: 0, rgba: true }); if (r.bad) throw new Problem('no-decode', LABEL[kind]);
+    try { const { out } = await deck.call('decode', { h: r.h, list: [{ data: await bytes(file), pts: 0, key: true }], end: true }); if (!out.length) throw new Problem('no-decode', LABEL[kind]); const f = out[0]; return { px: new Uint32Array(f.data.buffer, 0, f.w * f.h), w: f.w, h: f.h }; } finally { deck.call('free', { h: r.h }).catch(() => { }); }
+  }
+
+  // TIFF whose strips or tiles are small JPEG pictures, as scanners write them
+  async function jpegTiff(file, x) {
+    const t = x.tags, w = t.get(0x100), h = t.get(0x101), tw = t.get(0x142) || w, th = t.get(0x143) || t.get(0x116) || h, at = x[0x144] || x[0x111], len = x[0x145] || x[0x117], cv = new OffscreenCanvas(w, h), g = cv.getContext('2d'), cols = Math.ceil(w / tw); if (!at || !len || w * h > 1.6e8) throw new Problem('broken');
+    const plain = t.get(0x106) === 2 ? new Uint8Array([255, 0xee, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, 0]) : new Uint8Array(0), lead = x.tables ? x.tables.subarray(2, x.tables.length - 2) : new Uint8Array(0);
+    for (let i = 0; i < at.length; i++) { const d = await bytes(file, at[i], at[i] + len[i]), b = await createImageBitmap(new Blob([d.subarray(0, 2), plain, lead, d.subarray(2)], { type: 'image/jpeg' })); g.drawImage(b, i % cols * tw, Math.floor(i / cols) * th); b.close(); }
+    return { px: new Uint32Array(g.getImageData(0, 0, w, h).data.buffer), w, h };
+  }
+
+  const MIME = { jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', heic: 'image/heic', avif: 'image/avif', tiff: 'image/tiff', psd: 'image/vnd.adobe.photoshop', jp2: 'image/jp2', ico: 'image/x-icon', svg: 'image/svg+xml', jxl: 'image/jxl' };
+  async function open(file, kind, hooks = {}) {
+    if (kind === 'raw') throw new Problem('photo-raw'); const x = await extras(file, kind), o = { file, kind, label: LABEL[kind], exif: x.exif, lossless: x.lossless, space: 'srgb', icc: null, parts: [], drops: [] }, space = spaceOf(x.icc);
+    if (kind === 'tiff' && x.exif?.tags.get(0x106) === 32803) throw new Problem('photo-raw');
+    o.drop = () => { o.drops.forEach(f => f()); o.parts.forEach(p => p.src.close?.()); };
+    try {
+      if (MIME[kind]) { // the browser's own reader first
+        const url = URL.createObjectURL(file.slice(0, file.size, MIME[kind])), img = new Image(); img.src = url; const ok = await img.decode().then(() => true, () => img.complete && img.naturalWidth > 0); 
+        if (ok && img.naturalWidth) {
+          o.w = img.naturalWidth; o.h = img.naturalHeight; if (kind === 'svg') { const k = Math.max(1, 2048 / Math.max(o.w, o.h)); o.w = Math.round(o.w * k); o.h = Math.round(o.h * k); } let src = img; if (kind !== 'svg') try { src = await createImageBitmap(img); if (src.width !== o.w || src.height !== o.h) { src.close(); src = img; } } catch { } if (src === img) o.drops.push(() => URL.revokeObjectURL(url)); else URL.revokeObjectURL(url);
+          o.parts.push({ src, y: 0, h: o.h }); if (space !== 'srgb' && space) { const t = new OffscreenCanvas(1, 1).getContext('2d', { colorSpace: 'display-p3' }); if (t?.getContextAttributes?.().colorSpace === 'display-p3') { o.space = 'display-p3'; o.icc = P3(); } } return o;
+        } URL.revokeObjectURL(url);
+      }
+      let p = kind === 'heic' ? await heicPixels(x.heif, hooks) : kind === 'tiff' && x.exif?.tags.get(0x103) === 7 ? await jpegTiff(file, x.exif) : await softPixels(file, kind); if (kind === 'tiff') p = spin(p, x.exif?.turn); o.w = p.w; o.h = p.h; if (space === 'p3') o.space = 'display-p3'; if (space && space !== 'srgb') o.icc = space === 'p3' ? P3() : x.icc;
+      const rows = Math.max(1, Math.min(o.h, Math.floor(16e6 / o.w))); for (let y = 0; y < o.h; y += rows) { const n = Math.min(rows, o.h - y), d = new Uint8ClampedArray(p.px.buffer, p.px.byteOffset + y * o.w * 4, n * o.w * 4), im = o.space === 'srgb' ? new ImageData(d, o.w, n) : new ImageData(d, o.w, n, { colorSpace: o.space }); o.parts.push({ src: await createImageBitmap(im, { premultiplyAlpha: 'none' }), y, h: n }); }
+      return o;
+    } catch (e) { o.drop(); if (e instanceof Problem) throw e; throw new Problem(e?.name === 'RangeError' ? 'memory' : 'broken', String(e)); }
+  }
+  // draws a part of the picture (in its own pixels) so that it fills w by h; top rows are skipped by `from`
+  function paint(g, o, c, w, h, from = 0) { g.imageSmoothingEnabled = w !== c.w || h !== c.h; g.imageSmoothingQuality = 'high'; const kx = w / c.w, ky = h / c.h; for (const p of o.parts) g.drawImage(p.src, -c.x * kx, (p.y - c.y) * ky - from, o.w * kx, p.h * ky); }
+  function still(o, canvas, side = 1400) { const k = Math.min(1, side / Math.max(o.w, o.h)); canvas.width = Math.max(1, Math.round(o.w * k)); canvas.height = Math.max(1, Math.round(o.h * k)); const g = canvas.getContext('2d', { colorSpace: o.space }) || canvas.getContext('2d'); paint(g, o, { x: 0, y: 0, w: o.w, h: o.h }, canvas.width, canvas.height); }
+
+  /* ---------- writing JPEG: baseline, with every colour detail kept at the highest setting ---------- */
+  const ZZ = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63];
+  const QY = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99], QC = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, ...new Array(32).fill(99)];
+  const DC = [[0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]], ACN = [[0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125], [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119]];
+  const hexed = s => Uint8Array.from(s.match(/../g), v => parseInt(v, 16)), rest = (from, skip = []) => { const o = []; for (let r = 0; r < 16; r++) for (let s = 1; s <= 10; s++) o.push(r * 16 + s); return o; };
+  const ACV = [hexed('01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9fa'), hexed('0001020311040521310612415107617113223281081442 91a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9fa'.replace(' ', ''))];
+  const huff = (counts, vals) => { const code = new Uint32Array(256), len = new Uint8Array(256); let c = 0, k = 0; for (let l = 0; l < 16; l++) { for (let i = 0; i < counts[l]; i++) { code[vals[k]] = c++; len[vals[k++]] = l + 1; } c <<= 1; } return { code, len }; };
+  const dcv = Uint8Array.from({ length: 12 }, (_, i) => i), HD = DC.map(c => huff(c, dcv)), HA = ACN.map((c, i) => huff(c, ACV[i])), SCALE = [1, 1.387039845, 1.306562965, 1.175875602, 1, 0.785694958, 0.5411961, 0.275899379];
+  class Jpeg {
+    constructor(w, h, q, { half = false, icc = null, exif = null } = {}) {
+      this.w = w; this.half = half; const s = q < 50 ? 5000 / q : 200 - 2 * q, tab = t => t.map(v => Math.max(1, Math.min(255, Math.floor((v * s + 50) / 100)))), y = tab(QY), c = tab(QC); this.div = [y, c].map(t => Float32Array.from(t, (v, i) => 1 / (v * SCALE[i >> 3] * SCALE[i & 7] * 8)));
+      this.out = new Uint8Array(1 << 20); this.n = 0; this.parts = []; this.size = 0; this.acc = 0; this.bits = 0; this.pred = [0, 0, 0]; const seg = (m, ...k) => { const b = cat(k); return [new Uint8Array([255, m]), b16(b.length + 2), b]; }, head = [new Uint8Array([255, 0xd8])];
+      if (exif) head.push(...seg(0xe1, asc('Exif\0\0'), exif)); else head.push(...seg(0xe0, asc('JFIF\0'), new Uint8Array([1, 1, 0, 0, 1, 0, 1, 0, 0]))); if (icc) { const m = 65000, n = Math.ceil(icc.length / m); for (let i = 0; i < n; i++) head.push(...seg(0xe2, asc('ICC_PROFILE\0'), new Uint8Array([i + 1, n]), icc.subarray(i * m, i * m + m))); }
+      const z = t => Uint8Array.from(ZZ, i => t[i]); head.push(...seg(0xdb, new Uint8Array([0]), z(y), new Uint8Array([1]), z(c)), ...seg(0xc0, new Uint8Array([8]), b16(h), b16(w), new Uint8Array([3, 1, half ? 0x22 : 0x11, 0, 2, 0x11, 1, 3, 0x11, 1])), ...seg(0xc4, ...[0, 1].flatMap(i => [new Uint8Array([i]), Uint8Array.from(DC[i]), dcv, new Uint8Array([16 + i]), Uint8Array.from(ACN[i]), ACV[i]])), ...seg(0xda, new Uint8Array([3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]))); this.put(cat(head)); this.b = new Float32Array(64); this.z = new Int32Array(64);
+    }
+    put(d) { this.parts.push(d); this.size += d.length; }
+    // rows: a multiple of 8 (16 with half colour), except for the last strip
+    push(d, rows) {
+      const { w, half } = this, S = half ? 16 : 8, W = Math.ceil(w / S) * S, H = Math.ceil(rows / S) * S, Y = this.Y?.length >= W * H ? this.Y : this.Y = new Float32Array(W * H), cw = half ? W / 2 : W, ch = half ? H / 2 : H, U = this.U?.length >= cw * ch ? this.U : this.U = new Float32Array(cw * ch), V = this.V?.length >= cw * ch ? this.V : this.V = new Float32Array(cw * ch); if (half) { U.fill(0); V.fill(0); }
+      for (let y = 0; y < H; y++) { const sy = Math.min(y, rows - 1) * w; for (let x = 0; x < W; x++) { const p = (sy + (x < w ? x : w - 1)) * 4, r = d[p], g = d[p + 1], b = d[p + 2]; Y[y * W + x] = 0.299 * r + 0.587 * g + 0.114 * b - 128; const u = -0.168735892 * r - 0.331264108 * g + 0.5 * b, v = 0.5 * r - 0.418687589 * g - 0.081312411 * b; if (half) { const q = (y >> 1) * cw + (x >> 1); U[q] += u * 0.25; V[q] += v * 0.25; } else { U[y * W + x] = u; V[y * W + x] = v; } } }
+      for (let y = 0; y < H; y += S) { for (let x = 0; x < W; x += S) { if (half) { this.block(Y, y * W + x, W, 0, 0); this.block(Y, y * W + x + 8, W, 0, 0); this.block(Y, (y + 8) * W + x, W, 0, 0); this.block(Y, (y + 8) * W + x + 8, W, 0, 0); const q = (y >> 1) * cw + (x >> 1); this.block(U, q, cw, 1, 1); this.block(V, q, cw, 2, 1); } else { const q = y * W + x; this.block(Y, q, W, 0, 0); this.block(U, q, W, 1, 1); this.block(V, q, W, 2, 1); } } }
+    }
+    block(src, at, stride, comp, tab) {
+      const b = this.b, z = this.z, div = this.div[tab]; for (let i = 0; i < 8; i++) for (let j = 0, p = at + i * stride; j < 8; j++) b[i * 8 + j] = src[p + j];
+      for (let pass = 0; pass < 2; pass++) { const s = pass ? 8 : 1, t = pass ? 1 : 8; for (let i = 0, k = 0; i < 8; i++, k += t) { // Arai, Agui, Nakajima
+        const a0 = b[k], a1 = b[k + s], a2 = b[k + 2 * s], a3 = b[k + 3 * s], a4 = b[k + 4 * s], a5 = b[k + 5 * s], a6 = b[k + 6 * s], a7 = b[k + 7 * s], t0 = a0 + a7, t7 = a0 - a7, t1 = a1 + a6, t6 = a1 - a6, t2 = a2 + a5, t5 = a2 - a5, t3 = a3 + a4, t4 = a3 - a4; const c0 = t0 + t3, c3 = t0 - t3, c1 = t1 + t2, c2 = t1 - t2, z1 = (c2 + c3) * 0.707106781; b[k] = c0 + c1; b[k + 4 * s] = c0 - c1; b[k + 2 * s] = c3 + z1; b[k + 6 * s] = c3 - z1;
+        const d0 = t4 + t5, d1 = t5 + t6, d2 = t6 + t7, z5 = (d0 - d2) * 0.382683433, z2 = 0.5411961 * d0 + z5, z4 = 1.306562965 * d2 + z5, z3 = d1 * 0.707106781, z11 = t7 + z3, z13 = t7 - z3; b[k + 5 * s] = z13 + z2; b[k + 3 * s] = z13 - z2; b[k + s] = z11 + z4; b[k + 7 * s] = z11 - z4; } }
+      let last = 0; for (let i = 0; i < 64; i++) { const q = ZZ[i], v = b[q] * div[q], n = v < 0 ? (v - 0.5) | 0 : (v + 0.5) | 0; z[i] = n; if (n) last = i; }
+      if (this.n > this.out.length - 1024) { this.put(this.out.slice(0, this.n)); this.n = 0; } const d = z[0] - this.pred[comp], hd = HD[tab], ha = HA[tab]; this.pred[comp] = z[0]; const size = v => 32 - Math.clz32(v < 0 ? -v : v); let k = size(d); this.bit(hd.code[k], hd.len[k]); if (k) this.bit(d < 0 ? d + (1 << k) - 1 : d, k);
+      for (let i = 1, run = 0; i <= last; i++) { const v = z[i]; if (!v) { run++; continue; } while (run > 15) { this.bit(ha.code[0xf0], ha.len[0xf0]); run -= 16; } k = size(v); const s = run * 16 + k; this.bit(ha.code[s], ha.len[s]); this.bit(v < 0 ? v + (1 << k) - 1 : v, k); run = 0; } if (last < 63) this.bit(ha.code[0], ha.len[0]);
+    }
+    bit(v, n) { let acc = (this.acc << n) | v, bits = this.bits + n; while (bits >= 8) { const o = (acc >> (bits - 8)) & 255; this.out[this.n++] = o; if (o === 255) this.out[this.n++] = 0; bits -= 8; } this.acc = acc & ((1 << bits) - 1); this.bits = bits; }
+    get total() { return this.size + this.n; }
+    end() { if (this.bits) this.bit((1 << (8 - this.bits)) - 1, 8 - this.bits); this.put(this.out.slice(0, this.n)); this.put(new Uint8Array([255, 0xd9])); return new Blob(this.parts, { type: 'image/jpeg' }); }
+  }
+
+  /* ---------- writing PNG ---------- */
+  const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1; return n >>> 0; });
+  const chunk = (t, d) => { const b = cat([asc(t), d]); let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return cat([b32(d.length), b, b32(~c >>> 0)]); };
+  const zip = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  class Png {
+    constructor(w, h, alpha, { icc = null, exif = null } = {}) { this.w = w; this.k = alpha ? 4 : 3; this.head = cat([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', cat([b32(w), b32(h), new Uint8Array([8, alpha ? 6 : 2, 0, 0, 0])]))]); this.icc = icc; this.exif = exif; const z = new CompressionStream('deflate'); this.pen = z.writable.getWriter(); this.parts = []; this.read = (async () => { for (const r = z.readable.getReader(); ;) { const { value, done } = await r.read(); if (done) break; this.parts.push(chunk('IDAT', value)); } })(); this.up = new Uint8Array(w * this.k); }
+    async push(d, rows) {
+      const { w, k } = this, n = w * k, o = new Uint8Array((n + 1) * rows); let up = this.up; const cur = [0, 1, 2, 4].map(() => new Uint8Array(n));
+      for (let y = 0; y < rows; y++) {
+        const row = new Uint8Array(n); for (let x = 0, p = y * w * 4, q = 0; x < w; x++, p += 4) { row[q++] = d[p]; row[q++] = d[p + 1]; row[q++] = d[p + 2]; if (k === 4) row[q++] = d[p + 3]; } const sum = [0, 0, 0, 0], [f0, f1, f2, f4] = cur;
+        for (let i = 0; i < n; i++) { const v = row[i], a = i >= k ? row[i - k] : 0, b = up[i], c = i >= k ? up[i - k] : 0, p = a + b - c, pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p, e = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; const s = v => v < 128 ? v : 256 - v; f0[i] = v; sum[0] += s(v); sum[1] += s(f1[i] = v - a); sum[2] += s(f2[i] = v - b); sum[3] += s(f4[i] = v - e); }
+        let best = 0; for (let i = 1; i < 4; i++) if (sum[i] < sum[best]) best = i; o[y * (n + 1)] = [0, 1, 2, 4][best]; o.set(cur[best], y * (n + 1) + 1); up = row;
+      } this.up = up; await this.pen.write(o);
+    }
+    async end() { await this.pen.close(); await this.read; const more = []; if (this.icc) more.push(chunk('iCCP', cat([asc('icc\0\0'), await zip(this.icc)]))); if (this.exif) more.push(chunk('eXIf', this.exif)); return new Blob([this.head, ...more, ...this.parts, chunk('IEND', new Uint8Array(0))], { type: 'image/png' }); }
+  }
+
+  /* ---------- making the new picture ---------- */
+  const BEST = 97;
+  const frame = (o, crop) => { if (!crop) return { x: 0, y: 0, w: o.w, h: o.h }; const x = Math.round(crop.x * o.w), y = Math.round(crop.y * o.h); return { x, y, w: Math.max(1, Math.min(o.w - x, Math.round(crop.w * o.w))), h: Math.max(1, Math.min(o.h - y, Math.round(crop.h * o.h))) }; };
+  async function strips(o, c, w, h, use, { white, cancelled, progress }) { // hands over the finished pixels from top to bottom
+    const rows = Math.max(16, Math.min(h, Math.floor(1.5e6 / w / 16) * 16)), cv = new OffscreenCanvas(w, rows), g = cv.getContext('2d', { colorSpace: o.space, willReadFrequently: true });
+    for (let y = 0; y < h; y += rows) { const n = Math.min(rows, h - y); if (white) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, rows); } else g.clearRect(0, 0, w, rows); paint(g, o, c, w, h, y); if (await use(g.getImageData(0, 0, w, n, { colorSpace: o.space }).data, n) === false) return false; progress?.((y + n) / h); if (cancelled?.()) throw new Problem('cancelled'); await tick(); } return true;
+  }
+  // out: jpeg or png; limit in bytes, 0 for the best quality at the full size
+  async function make(o, { out = 'jpeg', crop = null, limit = 0 } = {}, { progress = () => { }, cancelled = () => false } = {}) {
+    const c = frame(o, crop), extra = (w, h) => ({ icc: o.icc, exif: writeExif(o.exif, w, h) }); if (Math.max(c.w, c.h) > 65500 && out === 'jpeg') throw new Problem('memory');
+    if (out === 'png') { let clear = false; const may = ['png', 'webp', 'avif', 'gif', 'tiff', 'psd', 'svg', 'ico', 'tga', 'dds', 'jxl', 'heic'].includes(o.kind); if (may) await strips(o, c, c.w, c.h, d => { for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { clear = true; return false; } }, { cancelled }); const p = new Png(c.w, c.h, clear, extra(c.w, c.h)); await strips(o, c, c.w, c.h, (d, n) => p.push(d, n), { cancelled, progress }); return { blob: await p.end(), w: c.w, h: c.h }; }
+    const once = async (q, k, round, half = true) => { const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k)), j = new Jpeg(w, h, q, { half, ...extra(w, h) }), ok = await strips(o, c, w, h, (d, n) => { j.push(d, n); return !(limit && j.total > limit * (half ? 1.6 : 1)); }, { white: true, cancelled, progress: v => progress(limit ? Math.min(0.98, (round + v) / 8) : v) }); return { blob: ok ? j.end() : null, w, h, q }; };
+    const top = await once(BEST, 1, 0, false); if (!limit || (top.blob && top.blob.size <= limit)) return top; let k = 1, round = 0, best = null, lo = 0, hi = 0, q = 88; // the best quality that fits; smaller only when the quality would become poor
+    for (; round < 9; round++) { const r = await once(q, k, round); if (r.blob && r.blob.size <= limit) { best = r; lo = q; if (!hi && q >= 96) break; } else hi = q; if (hi && !lo && q <= 62) { k *= r.blob ? Math.max(0.4, Math.min(0.9, Math.sqrt(limit / r.blob.size))) : 0.6; hi = 0; q = 78; if (c.w * k < 40) break; continue; } if (lo && (hi || 97) - lo <= 2) break; q = Math.round(lo ? ((hi || 97) + lo) / 2 : Math.max(60, hi - 14)); }
+    if (!best) throw new Problem('limit-small'); return best;
+  }
+  return { sniff, open, still, make, frame, LABEL, writeExif, readExif, spaceOf, P3 };
 })();
 
 </script>
@@ -1385,6 +1767,7 @@ const Engine = (() => {
   const inClaude = !!window.claude?.use;
   let saver = null; const saverReady = inClaude ? window.claude.use('downloads').then(d => { saver = d; }, () => { }) : Promise.resolve();
   const SAVE_ERR = { declined: 'ยังไม่ได้บันทึก', rate_limited: 'รอสักครู่แล้วกดใหม่', too_large: 'ไฟล์ใหญ่เกินไป เปิดใน Chrome แทน', host_unavailable: 'บันทึกในแอปนี้ไม่ได้ เปิดในเบราว์เซอร์แทน' };
+  const TYPE = { mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', flac: 'audio/flac', jpg: 'image/jpeg', png: 'image/png' };
   // iPhone and iPad save through the share sheet, everything else has a normal download
   const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   async function save(list, say, btn) { // list: [{ blob, name }]
@@ -1395,7 +1778,7 @@ const Engine = (() => {
         if (!saver) throw { code: 'unavailable' };
         for (const f of list) await saver.save({ filename: f.name, data: f.blob });
       } else {
-        const files = list.map(f => new File([f.blob], f.name, { type: 'video/mp4' })); let shared = false;
+        const files = list.map(f => new File([f.blob], f.name, { type: TYPE[f.name.split('.').pop()] })); let shared = false;
         if (apple && navigator.canShare?.({ files })) try { await navigator.share({ files }); shared = true; } catch (e) { if (e?.name === 'AbortError') throw e; }
         if (!shared) for (const f of files) { const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 600000); if (files.length > 1) await new Promise(r => setTimeout(r, 500)); }
       }
@@ -1405,9 +1788,9 @@ const Engine = (() => {
   }
 
   const PROBLEM = {
-    empty: () => 'ไฟล์ว่างเปล่า', blank: () => 'ไฟล์นี้ไม่มีข้อมูลวิดีโอ', 'not-ts': () => 'ไม่ใช่ไฟล์วิดีโอที่รองรับ', old: i => 'ยังไม่รองรับไฟล์แบบ ' + i, broken: () => 'ไฟล์ไม่สมบูรณ์', 'no-decode': i => 'เครื่องนี้อ่านภาพแบบ ' + i + ' ไม่ได้', 'no-video': () => 'ไม่พบภาพในไฟล์นี้', scrambled: () => 'ไฟล์นี้ถูกล็อกไว้',
+    empty: () => 'ไฟล์ว่างเปล่า', blank: () => 'ไฟล์นี้ไม่มีข้อมูล', 'not-ts': () => 'ไม่รองรับไฟล์ชนิดนี้', old: i => 'ยังไม่รองรับไฟล์แบบ ' + i, broken: () => 'ไฟล์ไม่สมบูรณ์', 'no-decode': i => 'เครื่องนี้อ่านไฟล์แบบ ' + i + ' ไม่ได้', 'no-video': () => 'ไม่พบภาพหรือเสียงในไฟล์นี้', 'no-sound': () => 'ไม่พบเสียงในไฟล์นี้', scrambled: () => 'ไฟล์นี้ถูกล็อกไว้', codecs: () => 'โหลดตัวอ่านไฟล์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'photo-raw': () => 'ยังไม่รองรับภาพ RAW',
     'video-codec': i => 'ยังไม่รองรับภาพแบบ ' + i, memory: () => 'ไฟล์ใหญ่เกินที่เบราว์เซอร์นี้รับได้', space: () => 'พื้นที่ในเครื่องไม่พอ', transcode: () => 'สร้างไฟล์ไม่สำเร็จ',
-    'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'ขนาดเล็กเกินไปสำหรับคลิปนี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
+    'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'ขนาดเล็กเกินไปสำหรับไฟล์นี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
   };
   const explain = e => PROBLEM[e?.code]?.(e.info) || (e?.name === 'NotReadableError' || e?.name === 'NotFoundError' ? 'อ่านไฟล์ไม่ได้' : 'แปลงไม่สำเร็จ');
   function notes(n) { // only what is missing from the new file
@@ -1415,7 +1798,7 @@ const Engine = (() => {
     if (n.badVideo.length) o.push('ยังไม่รองรับภาพแบบ ' + n.badVideo.join(', ')); if (n.short) o.push('ท้ายคลิปขาด'); return o.join(' · ');
   }
 
-  /* ---------- clips and which one is on screen ---------- */
+  /* ---------- files and which one is on screen ---------- */
   const clips = []; let cur = null, count = 0, chain = Promise.resolve();
   const inLine = job => { const p = chain.then(job); chain = p.catch(() => { }); return p; }; // heavy work runs one at a time
   function show(c) {
@@ -1430,6 +1813,7 @@ const Engine = (() => {
     c.x = h('button', { type: 'button', className: 'x', aria: { label: 'เอา ' + name + ' ออก' } }, icon(CROSS)); c.x.onclick = () => drop(c); c.title = h('b', { textContent: name });
     c.el = h('article', { className: 'clip', hidden: true }, h('div', { className: 'name' }, c.title, c.x)); clips.push(c); $('views').append(c.el); $('clips').append(h('li', {}, c.tile)); return c;
   }
+  const ends = (name, ...list) => list.includes(name.match(/\.(\w+)$/)?.[1].toLowerCase());
   function add(files) {
     let first = null;
     for (const file of files) {
@@ -1437,20 +1821,24 @@ const Engine = (() => {
       inLine(async () => {
         if (c.gone) return;
         try {
-          const r = await Engine.open(file, { cancelled: () => c.gone, progress: p => { bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } });
-          if (c.gone) { r.outputs.forEach(o => o.drop?.()); return; }
-          for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', CODEC[o.codec]);
-          const base = file.name.replace(/\.(ts|m2ts|m2t|mts|mp4|m4v|mov|qt|mkv|webm|avi|divx|flv|f4v|3gp|3g2|trp|tp)$/i, '') || 'video', ready = r.kind === 'mp4' && /\.(mp4|m4v)$/i.test(file.name), many = r.outputs.length > 1, note = notes(r.notes);
-          box.remove(); c.mark.textContent = '';
+          const hooks = { cancelled: () => c.gone, progress: p => { p = clamp(p, 0, 1); bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } }, base = file.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'file', src = { file, size: file.size }, kind = file.size ? await Photo.sniff(file) : null;
+          const ready = () => { box.remove(); c.mark.textContent = ''; }, back = () => show(cur && clips.includes(cur) ? cur : c);
+          if (kind) { const o = await Photo.open(file, kind, hooks); if (c.gone) return o.drop(); c.drops.push(o.drop); const est = await guessPhoto(o); if (c.gone) return; ready(); editor(c, 'photo', o, base, { ...src, est, same: kind === 'jpeg' ? 'jpeg' : kind === 'png' ? 'png' : null, named: kind === 'jpeg' ? ends(file.name, 'jpg', 'jpeg') : ends(file.name, 'png') }); return back(); }
+          const r = await Engine.open(file, hooks); if (c.gone) { r.outputs.forEach(o => o.drop?.()); r.sound?.drop(); return; }
+          if (r.sound) { const s = r.sound; c.drops.push(s.drop); ready(); const f = /^mov/.test(s.format) && s.codec === 'aac' ? 'm4a' : s.format === 'mp3' && s.codec === 'mp3' ? 'mp3' : s.format === 'flac' ? 'flac' : s.format === 'wav' && /^pcm/.test(s.codec) ? 'wav' : null; editor(c, 'sound', s, base, { ...src, same: f, named: ends(file.name, f) }); return back(); }
+          for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', o.label || CODEC[o.codec]);
+          const named = r.kind === 'mp4' && ends(file.name, 'mp4', 'm4v'), many = r.outputs.length > 1, note = notes(r.notes); ready();
           r.outputs.forEach((o, i) => { // a file with two cameras becomes two clips
             const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); if (note) k.el.append(h('p', { className: 'quiet note', textContent: note }));
-            editor(k, o, base + (many ? '_' + (i + 1) : ''), { same: ready, size: many ? o.blob.size : file.size });
-          }); show(cur && clips.includes(cur) ? cur : c);
+            editor(k, 'video', o, base + (many ? '_' + (i + 1) : ''), { file, same: named ? 'mp4' : null, named, size: many ? o.blob.size : file.size });
+          }); back();
         } catch (e) { if (c.gone) return; console.error(e); box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); c.mark.textContent = '!'; c.failed = true; all(); }
       });
     }
     if (first) { show(first); scrollTo(0, 0); }
   }
+  // bytes for each pixel, from a few small pieces, so the size can be told before the work is done
+  async function guessPhoto(o) { const est = {}, w = Math.min(1, 200 / o.w), ht = Math.min(1, 200 / o.h); for (const out of ['jpeg', 'png']) { let n = 0, px = 0; for (const [x, y] of [[.25, .3], [.7, .35], [.45, .65], [.2, .8]]) { const r = await Photo.make({ ...o, exif: null, icc: null }, { out, crop: { x: Math.min(x, 1 - w), y: Math.min(y, 1 - ht), w, h: ht } }); n += r.blob.size - (out === 'jpeg' ? 620 : 70); px += r.w * r.h; } est[out] = n / px; } return est; }
 
   /* ---------- the crop frame over the picture; box is kept as parts of the shown picture, 0 to 1 ---------- */
   function cropper(stage, size, box, changed) {
@@ -1475,23 +1863,28 @@ const Engine = (() => {
     };
   }
 
-  /* ---------- one clip: picture, film strip, crop, file size, what comes out, one button ---------- */
-  function editor(c, o, base, src) {
-    const long = o.seconds, size = Engine.shown(o), box = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 }, S = { from: 0, to: long, at: 0, ratio: null, cap: 0, avc: false, stills: false }, id = 'c' + c.id + '-';
-    const url = URL.createObjectURL(o.blob); c.urls.push(url);
-    const pic = h('canvas'), video = h('video', { preload: 'metadata', src: url }), play = h('button', { type: 'button', className: 'playbtn', aria: { label: 'เล่น' } }, icon(PLAY)), stage = h('div', { className: 'stage' }, pic, video), under = h('div', { className: 'bar2' }); video.setAttribute('playsinline', ''); stage.style.setProperty('--r', size.w / size.h);
-    const mute = () => { play.hidden = true; under.classList.add('still'); }; video.onloadedmetadata = () => { if (!video.videoWidth) mute(); }; video.onerror = mute; // no play button for what this browser cannot play
-    const pause = c.pause = () => { if (!video.paused) video.pause(); };
-    video.onplaying = () => { stage.classList.add('play'); under.classList.add('playing'); play.setAttribute('aria-label', 'หยุด'); tick(); }; video.onpause = () => { stage.classList.remove('play'); under.classList.remove('playing'); play.setAttribute('aria-label', 'เล่น'); if (!c.gone && !stage.hidden) look(video.currentTime); };
-    const begin = () => { let t = S.at; if (t < S.from || t > S.to - 0.15) t = S.from; if (Math.abs(video.currentTime - t) > 0.02) video.currentTime = t; video.play().catch(e => { if (e.name === 'NotSupportedError') mute(); }); };
-    const flip = () => video.paused ? begin() : pause(); play.onclick = flip; stage.onclick = e => { if (!play.hidden && !e.target.closest('.crop')) flip(); };
+  /* ---------- one file: picture or sound, what to cut, what to make, what comes out, one button ---------- */
+  const OUTS = { mp4: ['MP4', 'mp4'], mp3: ['MP3', 'mp3'], m4a: ['M4A', 'm4a'], wav: ['WAV', 'wav'], flac: ['FLAC', 'flac'], jpeg: ['JPEG', 'jpg'], png: ['PNG', 'png'] };
+  function editor(c, mode, o, base, src) {
+    const video0 = mode === 'video', photo = mode === 'photo', sound0 = mode === 'sound', long = photo ? 1 : o.seconds, size = video0 ? Engine.shown(o) : photo ? { w: o.w, h: o.h } : null, hasSound = sound0 || (video0 && o.list.length > 1);
+    const outs = photo ? ['jpeg', 'png'] : sound0 ? ['mp3', 'm4a', ...(inClaude ? [] : ['wav', 'flac'])] : hasSound ? ['mp4', 'mp3'] : ['mp4'], keepRate = out => sound0 && ((o.codec === 'mp3' && out === 'mp3') || (o.codec === 'aac' && out === 'm4a')); // Claude's own save dialog takes no WAV or FLAC
+    const box = { x: 0.08, y: 0.08, w: 0.84, h: 0.84 }, S = { from: 0, to: long, at: 0, ratio: null, cap: 0, avc: false, stills: false, out: outs[0], rate: keepRate(outs[0]) ? 0 : 320 }, id = 'c' + c.id + '-'; c.mode = mode;
+    const url = photo ? '' : URL.createObjectURL(video0 ? o.blob : o.play || o.file); if (url) c.urls.push(url);
+    const pic = h('canvas'), video = photo ? null : h(video0 ? 'video' : 'audio', { preload: 'metadata', src: url }), play = h('button', { type: 'button', className: 'playbtn', aria: { label: 'เล่น' } }, icon(PLAY)), stage = h('div', { className: 'stage' }, pic), under = h('div', { className: 'bar2' }); if (video0) stage.append(video); if (size) stage.style.setProperty('--r', size.w / size.h); else if (o.cover) { const u = URL.createObjectURL(new Blob([o.cover])), im = h('img', { src: u, alt: '' }); c.urls.push(u); stage.style.setProperty('--r', 1); stage.replaceChildren(im); stage.classList.add('cover'); im.onerror = () => { stage.hidden = true; }; im.onload = () => cover(c.pic, im); } else stage.hidden = true;
+    video?.setAttribute('playsinline', ''); const mute = () => { play.hidden = true; under.classList.add('still'); }, pause = c.pause = () => { if (video && !video.paused) video.pause(); }; // no play button for what this browser cannot play
+    if (video) {
+      video.onloadedmetadata = () => { if (video0 && !video.videoWidth) mute(); }; video.onerror = mute;
+      video.onplaying = () => { stage.classList.add('play'); under.classList.add('playing'); play.setAttribute('aria-label', 'หยุด'); tick(); }; video.onpause = () => { stage.classList.remove('play'); under.classList.remove('playing'); play.setAttribute('aria-label', 'เล่น'); if (!c.gone && !stage.hidden) look(video.currentTime); };
+      const begin = () => { let t = S.at; if (t < S.from || t > S.to - 0.15) t = S.from; if (Math.abs(video.currentTime - t) > 0.02) video.currentTime = t; video.play().catch(e => { if (e.name === 'NotSupportedError') mute(); }); };
+      const flip = () => video.paused ? begin() : pause(); play.onclick = flip; stage.onclick = e => { if (!play.hidden && !e.target.closest('.crop')) flip(); };
+    }
     function tick() { if (video.paused || c.gone) return; S.at = Math.min(video.currentTime, long); marks(); if (S.at >= S.to - 0.02) { S.at = S.from; video.pause(); video.currentTime = S.from; return; } requestAnimationFrame(tick); }
 
-    // film strip: the two blue ends set the range, a press anywhere else shows that moment
+    // the strip: the two blue ends set the range, a press anywhere else shows that moment
     const film = h('canvas'), cutL = h('i'), cutR = h('i'), keep = h('div', { className: 'keep' }), needle = h('div', { className: 'head2' }), grip = (k, label) => h('div', { className: 'grip ' + k, tabIndex: 0, aria: { role: 'slider', label, valuemin: 0, valuemax: Math.round(long * 10) / 10 } }), GA = grip('a', 'เริ่ม'), GB = grip('b', 'จบ'), strip = h('div', { className: 'strip' }, h('div', { className: 'film' }, film, cutL, cutR), keep, GA, GB, needle);
-    under.append(play, strip); const EDGE = 20, part = t => t / long, place = t => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${part(t)})`, least = Math.min(0.5, long / 2);
+    under.append(play, strip); if (sound0) under.classList.add('wave'); const EDGE = 20, part = t => t / long, place = t => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${part(t)})`, least = Math.min(0.5, long / 2);
     const outA = h('output'), outB = h('output');
-    function marks() { GA.style.left = `calc(${place(S.from)} - ${EDGE}px)`; GB.style.left = place(S.to); keep.style.left = place(S.from); keep.style.right = `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${1 - part(S.to)})`; cutL.style.width = part(S.from) * 100 + '%'; cutR.style.width = (1 - part(S.to)) * 100 + '%'; needle.style.left = place(clamp(S.at, 0, long)); outA.textContent = clock(S.from); outB.textContent = clock(S.to); GA.setAttribute('aria-valuenow', S.from.toFixed(1)); GB.setAttribute('aria-valuenow', S.to.toFixed(1)); }
+    function marks() { if (photo) return; GA.style.left = `calc(${place(S.from)} - ${EDGE}px)`; GB.style.left = place(S.to); keep.style.left = place(S.from); keep.style.right = `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${1 - part(S.to)})`; cutL.style.width = part(S.from) * 100 + '%'; cutR.style.width = (1 - part(S.to)) * 100 + '%'; needle.style.left = place(clamp(S.at, 0, long)); outA.textContent = clock(S.from); outB.textContent = clock(S.to); GA.setAttribute('aria-valuenow', S.from.toFixed(1)); GB.setAttribute('aria-valuenow', S.to.toFixed(1)); }
     const setA = t => { S.from = clamp(t, 0, S.to - least); look(S.from); refresh(); }, setB = t => { S.to = clamp(t, S.from + least, long); look(S.to); refresh(); };
     strip.onpointerdown = e => {
       if (e.button) return; pause(); const r = strip.getBoundingClientRect(), wide = r.width - 2 * EDGE, px = e.clientX - r.left, a = EDGE + part(S.from) * wide, b = EDGE + part(S.to) * wide, da = Math.abs(px - (a - 8)), db = Math.abs(px - (b + 8)), near = Math.min(da, db) < 30 ? (da < db ? setA : setB) : null, off = near === setA ? a - px : near === setB ? b - px : 0, at = m => (m.clientX - r.left + off - EDGE) / wide * long, move = near || (t => look(clamp(t, 0, long)));
@@ -1503,7 +1896,7 @@ const Engine = (() => {
 
     // pictures come from the decoder, so they do not depend on what this browser can play
     let next = null, running = false; const thumbs = [], COUNT = 9;
-    function look(t) { S.at = clamp(t, 0, long); marks(); if (S.stills) { next = Math.min(S.at, long - 0.02); load(); } else { stage.classList.add('live'); video.currentTime = Math.min(S.at, long - 0.02); } }
+    function look(t) { if (photo) return; S.at = clamp(t, 0, long); marks(); if (S.stills) { next = Math.min(S.at, long - 0.02); load(); } else { stage.classList.add('live'); video.currentTime = Math.min(S.at, long - 0.02); } }
     async function load() {
       if (running) return; running = true;
       try {
@@ -1514,44 +1907,58 @@ const Engine = (() => {
         }
       } catch (e) { console.error(e); while (thumbs.length < COUNT) thumbs.push(h('canvas', { width: 1, height: 1 })); } finally { running = false; if (next != null && !c.gone) load(); }
     }
-    const cover = (to, from) => { const k = Math.max(to.width / from.width, to.height / from.height), w = from.width * k, ht = from.height * k; to.getContext('2d').drawImage(from, (to.width - w) / 2, (to.height - ht) / 2, w, ht); };
-    function drawFilm() { const w = film.clientWidth, k = devicePixelRatio || 1; if (!w) return; film.width = w * k; film.height = film.clientHeight * k; const g = film.getContext('2d'), n = film.width / COUNT; thumbs.forEach((t, i) => { const z = Math.max(n / t.width, film.height / t.height), a = n / z, b = film.height / z; g.drawImage(t, (t.width - a) / 2, (t.height - b) / 2, a, b, Math.floor(i * n), 0, Math.ceil(n), film.height); }); }
-    const watch = new ResizeObserver(drawFilm); watch.observe(film); c.redraw = drawFilm;
+    function drawFilm() {
+      const w = film.clientWidth, k = devicePixelRatio || 1; if (!w) return; film.width = w * k; film.height = film.clientHeight * k; const g = film.getContext('2d'); if (sound0) return drawWave(g, film.width, film.height, k, getComputedStyle(film).color);
+      const n = film.width / COUNT; thumbs.forEach((t, i) => { const z = Math.max(n / t.width, film.height / t.height), a = n / z, b = film.height / z; g.drawImage(t, (t.width - a) / 2, (t.height - b) / 2, a, b, Math.floor(i * n), 0, Math.ceil(n), film.height); });
+    }
+    function drawWave(g, w, ht, k, color) { const P = o.peaks, bar = 3 * k, gap = 2 * k, n = Math.max(1, Math.floor(w / (bar + gap))); g.fillStyle = color; for (let i = 0; i < n; i++) { let m = 0; for (let j = Math.floor(i * P.length / n), z = Math.max(j + 1, Math.floor((i + 1) * P.length / n)); j < z; j++) m = Math.max(m, P[j] || 0); const v = Math.max(bar, m / 255 * ht * 0.92), x = (w - n * (bar + gap) + gap) / 2 + i * (bar + gap); g.beginPath(); g.roundRect ? g.roundRect(x, (ht - v) / 2, bar, v, bar / 2) : g.rect(x, (ht - v) / 2, bar, v); g.fill(); } }
+    if (!photo) { const watch = new ResizeObserver(drawFilm); watch.observe(film); c.redraw = drawFilm; if (sound0) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawFilm); }
 
     // choices
-    const pick = (list, on) => { const g = h('div', { className: 'seg', aria: { role: 'group' } }); for (const [t, v] of list) { const b = h('button', { type: 'button', textContent: t, aria: { pressed: 'false' } }); b.v = v; b.onclick = () => on(v); g.append(b); } g.mark = v => { for (const b of g.children) if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.v === v)); }; return g; };
-    const setCrop = cropper(stage, size, box, () => refresh()), ratios = pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }); ratios.setAttribute('aria-label', 'ครอป'); ratios.mark(null);
-    const cropRow = h('div', { className: 'row' }, h('p', { textContent: 'ครอป' }), ratios);
-    const now = o.raw ? src.size : o.blob.size, caps = [100, 60, 30, 10].filter(v => v * 1e6 < now).slice(0, 3); let last = 60; try { last = +localStorage.getItem('clip-cap') || 60; } catch { }
-    const own = h('input', { type: 'number', id: id + 'mb', min: 1, max: 4000, inputMode: 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
-    const sizes = pick([['เท่าเดิม', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }); sizes.append(ownBox); sizes.setAttribute('aria-label', 'ขนาดไฟล์ไม่เกิน'); sizes.mark(0);
-    const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem('clip-cap', v); } catch { } setCap(v); };
-    c.takeCap = v => { own.value = v && !caps.includes(v) ? v : ''; setCap(v); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกคลิป', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.takeCap?.(S.cap));
-    const sizeRow = h('div', { className: 'row' }, h('div', { className: 'rowtop' }, h('p', { textContent: 'ขนาดไฟล์' }), every), sizes), avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
-    const avcRow = o.codec === 'h265' ? h('label', { className: 'tick', htmlFor: id + 'avc' }, avc, 'แปลงเป็น H.264') : null, cant = h('p', { className: 'quiet', hidden: true, textContent: 'เครื่องนี้ครอปและลดขนาดคลิปนี้ไม่ได้' });
+    const pick = (list, on, label) => { const g = h('div', { className: 'seg', aria: { role: 'group', label } }); g.fill = list => { g.replaceChildren(...list.map(([t, v]) => { const b = h('button', { type: 'button', textContent: t, aria: { pressed: 'false' } }); b.v = v; b.onclick = () => on(v); return b; })); }; g.fill(list); g.mark = v => { for (const b of g.children) if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.v === v)); }; return g; }, row = (t, ...k) => h('div', { className: 'row' }, h('p', { textContent: t }), ...k);
+    const kinds = pick(outs.map(k => [video0 && k === 'mp3' ? 'MP3 เสียงอย่างเดียว' : OUTS[k][0], k]), v => { S.out = v; if (isSound() && !keepRate(v)) S.rate ||= 320; else if (isSound()) S.rate = 0; tune(); refresh(); }, 'ชนิดไฟล์'), kindRow = outs.length > 1 ? row('ชนิดไฟล์', kinds) : null, isSound = () => !photo && S.out !== 'mp4';
+    const setCrop = size ? cropper(stage, size, box, () => refresh()) : null, ratios = size ? pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }, 'ครอป') : null; ratios?.mark(null); const cropRow = size ? row('ครอป', ratios) : null;
+    const rates = pick([], v => { S.rate = v; rates.mark(v); refresh(); }, 'คุณภาพเสียง'), rateRow = row('คุณภาพเสียง', rates);
+    const now = photo ? size.w * size.h * 1.2 : video0 && o.raw ? src.size : video0 ? o.blob.size : 0, caps = (photo ? [5, 2, 1] : [100, 60, 30, 10]).filter(v => v * 1e6 < now).slice(0, 3), memo = photo ? 'photo-cap' : 'clip-cap'; let last = photo ? 1 : 60; try { last = +localStorage.getItem(memo) || last; } catch { }
+    const own = h('input', { type: 'number', id: id + 'mb', min: photo ? 0.05 : 1, max: 4000, step: 'any', inputMode: photo ? 'decimal' : 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
+    const sizes = pick([['เท่าเดิม', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }, 'ขนาดไฟล์ไม่เกิน'); if (photo) sizes.firstChild.textContent = 'ชัดที่สุด'; sizes.append(ownBox); sizes.mark(0);
+    const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(photo ? Math.round(+own.value * 100) / 100 || 0 : Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem(memo, v); } catch { } setCap(v); };
+    c.take = t => { if (outs.includes(t.out)) S.out = t.out; if (t.rate || keepRate(S.out)) S.rate = t.rate; if (!photo && !S.rate && !keepRate(S.out)) S.rate = 320; own.value = t.cap && !caps.includes(t.cap) ? t.cap : ''; tune(); setCap(t.cap); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกไฟล์', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.mode === mode && k.take?.(S));
+    const sizeRow = size ? h('div', { className: 'row' }, h('p', { textContent: 'ขนาดไฟล์' }), sizes) : null, avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
+    const avcRow = video0 && o.codec === 'h265' ? h('label', { className: 'tick', htmlFor: id + 'avc' }, avc, 'แปลงเป็น H.264') : null, cant = h('p', { className: 'quiet', hidden: true, textContent: 'เครื่องนี้ครอปและลดขนาดคลิปนี้ไม่ได้' }); let weak = false;
+    function tune() { // shows the choices that go with the chosen kind of file
+      kinds.mark(S.out); const s = isSound(), lossy = S.out === 'mp3' || S.out === 'm4a'; if (cropRow) cropRow.hidden = s || weak; if (sizeRow) sizeRow.hidden = s || weak || S.out === 'png'; if (avcRow) avcRow.hidden = s || weak; cant.hidden = !weak || s; rateRow.hidden = !s || !lossy; if (video0) { stage.classList.toggle('mutepic', s); if (s && S.ratio != null) { S.ratio = null; ratios.mark(null); setCrop(null); } }
+      if (s && lossy) { rates.fill([...(keepRate(S.out) ? [['เท่าเดิม', 0]] : []), ...(S.out === 'mp3' ? [320, 192, 128] : [320, 192, 128]).map(v => [v + ' kbps', v])]); rates.mark(S.rate); }
+    }
 
     // what will come out
-    const fig = t => { const v = h('span'), s = h('small'); return { v, s, el: h('div', {}, h('dt', { textContent: t }), h('dd', {}, v, s)) }; }, L = fig('ความยาว'), P = fig('ภาพ'), B = fig('ขนาดไฟล์'), figs = h('dl', { className: 'figs' }, L.el, P.el, B.el); figs.style.margin = 0;
-    const put = (f, now, was) => { f.v.textContent = now; f.s.textContent = was || ''; }, dims = (w, ht) => w + '×' + ht;
+    const fig = t => { const v = h('span'), s = h('small'); return { v, s, el: h('div', {}, h('dt', { textContent: t }), h('dd', {}, v, s)) }; }, L = fig(photo ? 'ชนิดไฟล์' : 'ความยาว'), P = fig(sound0 ? 'เสียง' : 'ภาพ'), B = fig('ขนาดไฟล์'), figs = h('dl', { className: 'figs' }, L.el, P.el, B.el); figs.style.margin = 0;
+    const put = (f, now, was) => { f.v.textContent = now; f.s.textContent = was || ''; }, dims = (w, ht) => w + '×' + ht, khz = v => Math.round(v / 100) / 10 + ' kHz', chans = n => n === 1 ? 'โมโน' : n === 2 ? 'สเตอริโอ' : n + ' ช่อง', codecName = video0 ? o.label || CODEC[o.codec] : o.label;
     const sound = (a, b) => o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, (b - a) / Math.max(0.1, x.times.length / 90000)), 0);
     const wish = () => {
-      const cut = S.from > 0.05 || S.to < long - 0.05, from = cut ? S.from : 0, to = cut ? S.to : long, crop = S.ratio != null && (box.w < 0.995 || box.h < 0.995) ? { ...box } : null, limit = S.cap * 1e6, enc0 = !!(crop || o.raw || S.avc);
-      const over = !!limit && (enc0 ? !(guess(from, to, crop) < limit * 0.8) : (cut ? Engine.cutBytes(o, from, to) : o.blob.size) > limit - 2000); // already small enough: no reason to touch the pictures
-      return { cut, from, to, crop, limit: over || (enc0 && limit) ? limit : 0, over, avc: S.avc, enc: enc0 || over };
+      const cut = !photo && (S.from > 0.05 || S.to < long - 0.05), from = cut ? S.from : 0, to = cut ? S.to : long, crop = size && !isSound() && S.ratio != null && (box.w < 0.995 || box.h < 0.995) ? { ...box } : null, limit = S.out === 'png' || isSound() ? 0 : S.cap * 1e6, w = { cut, from, to, crop, out: S.out };
+      if (photo) { const plain = src.same === S.out && !crop && (!limit || src.size <= limit); return { ...w, limit, make: !plain }; }
+      if (isSound()) { const rate = S.out === 'mp3' || S.out === 'm4a' ? S.rate : 0, plain = sound0 && src.same === S.out && !rate && !cut; return { ...w, limit: 0, kbps: rate, make: !plain }; }
+      const enc0 = !!(crop || o.raw || S.avc), over = !!limit && (enc0 ? !(guess(from, to, crop) < limit * 0.8) : (cut ? Engine.cutBytes(o, from, to) : o.blob.size) > limit - 2000); // already small enough: no reason to touch the pictures
+      return { ...w, limit: over || (enc0 && limit) ? limit : 0, over, avc: S.avc, enc: enc0 || over, make: cut || enc0 || over };
     };
     const guess = (from, to, crop, limit = 0) => { const p = Engine.plan(o, { from, to, crop, limit }); return p.bitrate * p.secs / 8 + sound(from, to) + 3000; };
-    const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean); return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
-    const need = w => w.cut || w.enc;
+    const a0 = sound0 ? o : hasSound ? { rate: o.list[1].track.info.rate, ch: o.list[1].track.info.ch || 2 } : null, soundBytes = w => { const s = w.to - w.from, ch = Math.min(2, a0.ch), rate = Math.min(a0.rate, 48000), deep = o.lossless && o.bits > 16 ? 3 : 2; return w.out === 'wav' ? s * a0.rate * a0.ch * deep : w.out === 'flac' ? s * a0.rate * a0.ch * deep * 0.6 : (w.kbps ? Math.min(w.kbps, rate < 16000 ? 64 : rate < 32000 ? 160 : 320) / (ch === 1 ? 2 : 1) : o.kbps) * 125 * s + (o.cover?.length || 0); };
+    const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean), to = OUTS[w.out][0]; if (photo || isSound()) return !w.make ? 'บันทึก ' + to : src.same === w.out ? (v.length ? v.join('และ') : 'ลดขนาด') : 'แปลงเป็น ' + to; return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
     const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('p'), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, pct, h('div', { className: 'track' }, bar)), stop), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
     function refresh() {
-      marks(); const w = wish(), whole = dims(size.w, size.h), was = mb(src.size); let ok = true;
-      const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
-      if (w.enc) { const p = Engine.plan(o, w), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + CODEC[o.codec] : 'H.264'); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
-      else { put(P, whole, CODEC[o.codec]); const n = w.cut ? Engine.cutBytes(o, w.from, w.to) : o.blob.size; put(B, mb(n), mb(n) === was ? '' : 'จาก ' + was); }
-      if (c.busy) return; say.className = ok ? 'say' : 'say bad'; say.textContent = ok ? '' : PROBLEM['limit-small'](); const idle = !need(w) && src.same; main.textContent = need(w) ? doing(w) : idle ? 'เป็น MP4 อยู่แล้ว' : 'บันทึก MP4'; main.disabled = !ok || idle; c.ready = ok; all();
+      marks(); const w = wish(), was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
+      if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = src.est[w.out] * f.w * f.h; put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
+      else if (isSound()) { put(L, clock(w.to - w.from), w.cut ? clock(w.from) + ' ถึง ' + clock(w.to) : ''); put(P, sound0 ? khz(w.kbps && w.out === 'mp3' ? Math.min(a0.rate, 48000) : a0.rate) : 'ไม่มีภาพ', sound0 ? (OUTS[w.out][0] === o.label ? chans(a0.ch) : 'จาก ' + o.label) : ''); put(B, w.make ? '~' + mb(soundBytes(w)) : was, w.make ? 'จาก ' + was : ''); }
+      else {
+        const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
+        if (w.enc) { const p = Engine.plan(o, w), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + codecName : 'H.264'); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
+        else { put(P, whole, codecName); const n = w.cut ? Engine.cutBytes(o, w.from, w.to) : o.blob.size; put(B, mb(n), mb(n) === was ? '' : 'จาก ' + was); }
+      }
+      if (c.busy) return; say.className = ok ? 'say' : 'say bad'; say.textContent = ok ? '' : PROBLEM['limit-small'](); const idle = !w.make && src.same === w.out && src.named; main.textContent = w.make ? doing(w) : idle ? 'เป็น ' + OUTS[w.out][0] + ' อยู่แล้ว' : 'บันทึก ' + OUTS[w.out][0]; main.disabled = !ok || idle; c.ready = ok; all();
     }
-    c.pending = () => !c.done && !c.busy && c.ready && need(wish()); c.file = () => c.done || (!need(wish()) && !src.same ? { blob: o.blob, name: base + '.mp4' } : null);
-    main.onclick = () => { pause(); if (need(wish())) run(); else save([c.file()], say, main); };
+    c.pending = () => !c.done && !c.busy && c.ready && wish().make; c.file = () => { if (c.done) return c.done; const w = wish(); return !w.make && !(src.same === w.out && src.named) ? { blob: video0 ? o.blob : src.file, name: base + '.' + OUTS[w.out][1] } : null; };
+    main.onclick = () => { pause(); if (wish().make) run(); else save([c.file()], say, main); };
 
     let halt = false; stop.onclick = () => { halt = true; pct.textContent = 'กำลังยกเลิก'; };
     async function run() {
@@ -1560,8 +1967,9 @@ const Engine = (() => {
         await inLine(async () => {
           if (c.gone || halt) return; pct.textContent = '0%'; let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
           try {
-            const x = w.enc ? await Engine.make(o, w, { cancelled: () => c.gone || halt, progress: (p, round) => { if (halt) return; bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }) : await Engine.cut(o, w.from, w.to);
-            if (c.gone || halt) { x.drop?.(); return; } finished(x, w, base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.mp4');
+            const hooks = { cancelled: () => c.gone || halt, progress: (p, round) => { if (halt) return; bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }, shift = video0 && hasSound ? Math.max(0, (o.t0 - o.list[1].times.start) / 90000) : 0;
+            const x = photo ? await Photo.make(o, w, hooks) : isSound() ? await Engine.sound(sound0 ? o : { file: src.file, seconds: long + shift, kbps: 0 }, { out: w.out, kbps: w.kbps, from: w.from + shift, to: w.cut ? w.to + shift : undefined }, hooks) : w.enc ? await Engine.make(o, w, hooks) : await Engine.cut(o, w.from, w.to);
+            if (c.gone || halt) { x.drop?.(); return; } finished(x, w, base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over || (photo && w.limit) ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.' + OUTS[w.out][1]);
           } finally { lock?.release?.().catch(() => { }); }
         }); c.busy = false; if (!c.done) refresh();
       } catch (e) { c.busy = false; if (c.gone) return; if (halt) refresh(); else { console.error(e); refresh(); say.className = 'say bad'; say.textContent = explain(e); } }
@@ -1570,22 +1978,26 @@ const Engine = (() => {
 
     // the finished file takes the place of the editor; going back keeps every choice
     function finished(x, w, name) {
-      const u = URL.createObjectURL(x.blob), z = Engine.shown(x), v = h('video', { controls: true, preload: 'metadata', src: u }); v.setAttribute('playsinline', ''); if (typeof VideoDecoder !== 'undefined') { const k = h('canvas'); Engine.still(x, 0, k, { fast: true }).then(r => { if (r) v.poster = k.toDataURL('image/jpeg', 0.8); }).catch(() => { }); } // phones show nothing until play is pressed
-      const box2 = h('div', { className: 'stage fin' }, v); box2.style.setProperty('--r', z.w / z.h); const l = fig('ความยาว'), p = fig('ภาพ'), b = fig('ขนาดไฟล์'); put(l, clock(x.seconds), Math.abs(x.seconds - long) > 0.15 ? 'จาก ' + clock(long) : ''); put(p, dims(z.w, z.h), z.w !== size.w || z.h !== size.h ? 'จาก ' + dims(size.w, size.h) : CODEC[x.codec]); put(b, mb(x.blob.size), 'จาก ' + mb(src.size));
-      const list = h('dl', { className: 'figs' }, l.el, p.el, b.el), go = h('button', { type: 'button', className: 'main', textContent: 'บันทึก MP4' }), told = h('p', { className: 'say', aria: { live: 'polite' }, textContent: x.lostFrames > 0 ? 'ขาด ' + x.lostFrames + ' เฟรม' : '' }), back = h('button', { type: 'button', textContent: 'แก้ไขต่อ' }), fresh = h('button', { type: 'button', textContent: 'เลือกวิดีโอใหม่' }), group2 = h('button', { type: 'button', hidden: true }); list.style.margin = 0;
+      const u = URL.createObjectURL(x.blob), s = !photo && w.out !== 'mp4', z = photo ? { w: x.w, h: x.h } : s ? null : Engine.shown(x), v = photo ? h('img', { src: u, alt: name }) : h(s ? 'audio' : 'video', { controls: true, preload: 'metadata', src: u }); if (!photo) v.setAttribute('playsinline', ''); if (z && !photo && typeof VideoDecoder !== 'undefined') { const k = h('canvas'); Engine.still(x, 0, k, { fast: true }).then(r => { if (r) v.poster = k.toDataURL('image/jpeg', 0.8); }).catch(() => { }); } // phones show nothing until play is pressed
+      const box2 = h('div', { className: s ? 'heard' : 'stage fin' }, v); if (z) box2.style.setProperty('--r', z.w / z.h); else if (o.cover && !stage.hidden) { const k = stage.cloneNode(true); box2.prepend(k); }
+      const l = fig(photo ? 'ชนิดไฟล์' : 'ความยาว'), p = fig(s ? 'เสียง' : 'ภาพ'), b = fig('ขนาดไฟล์'); if (photo) { put(l, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(p, dims(z.w, z.h), z.w !== size.w || z.h !== size.h ? 'จาก ' + dims(size.w, size.h) : ''); } else { put(l, clock(x.seconds), Math.abs(x.seconds - long) > 0.15 ? 'จาก ' + clock(long) : ''); if (s) put(p, w.out === 'mp3' || w.out === 'm4a' ? Math.round(x.kbps) + ' kbps' : khz(x.rate), chans(x.ch)); else put(p, dims(z.w, z.h), z.w !== size.w || z.h !== size.h ? 'จาก ' + dims(size.w, size.h) : CODEC[x.codec]); } put(b, mb(x.blob.size), 'จาก ' + mb(src.size));
+      const list = h('dl', { className: 'figs' }, l.el, p.el, b.el), go = h('button', { type: 'button', className: 'main', textContent: 'บันทึก ' + OUTS[w.out][0] }), told = h('p', { className: 'say', aria: { live: 'polite' }, textContent: x.lostFrames > 0 ? 'ขาด ' + x.lostFrames + ' เฟรม' : '' }), back = h('button', { type: 'button', textContent: 'แก้ไขต่อ' }), fresh = h('button', { type: 'button', textContent: 'เลือกไฟล์ใหม่' }), group2 = h('button', { type: 'button', hidden: true }); list.style.margin = 0;
       c.done = { blob: x.blob, name }; go.onclick = () => save([c.done], told, go); fresh.onclick = () => $('file').click(); group2.onclick = () => together(group2, told);
       left.hidden = side.hidden = true; const a = h('div', { className: 'left' }, box2), d = h('div', { className: 'side' }, list, h('div', { className: 'does' }, go, told, h('div', { className: 'pair' }, back, fresh), group2)); c.el.append(a, d); c.group2 = () => label(group2);
-      const close = () => { v.pause(); URL.revokeObjectURL(u); x.drop?.(); }; c.drops.push(close);
-      back.onclick = () => { close(); c.drops.splice(c.drops.indexOf(close), 1); a.remove(); d.remove(); c.done = null; c.group2 = null; c.mark.textContent = ''; left.hidden = side.hidden = false; c.pause = pause; refresh(); drawFilm(); };
-      c.pause = () => v.pause(); if (cur === c) scrollTo({ top: 0 });
+      const close = () => { v.pause?.(); URL.revokeObjectURL(u); x.drop?.(); }; c.drops.push(close);
+      back.onclick = () => { close(); c.drops.splice(c.drops.indexOf(close), 1); a.remove(); d.remove(); c.done = null; c.group2 = null; c.mark.textContent = ''; left.hidden = side.hidden = false; c.pause = pause; refresh(); if (!photo) drawFilm(); };
+      c.pause = () => v.pause?.(); if (cur === c) scrollTo({ top: 0 });
     }
-    function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2; b.disabled = busy; b.textContent = todo ? 'สร้างทุกคลิป' : 'บันทึกทุกคลิป'; }
-    c.group = () => { label(group); c.group2?.(); every.hidden = clips.filter(k => k.takeCap).length < 2 || !S.cap; }; c.run = run; group.onclick = () => together(group, say);
+    function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2; b.disabled = busy; b.textContent = todo ? 'แปลงทุกไฟล์' : 'บันทึกทุกไฟล์'; }
+    c.group = () => { label(group); c.group2?.(); every.hidden = clips.filter(k => k.take && k.mode === mode).length < 2 || !(S.cap || S.out !== outs[0] || (isSound() && S.rate !== (keepRate(S.out) ? 0 : 320))); }; c.run = run; group.onclick = () => together(group, say);
 
-    const tools = h('div', { className: 'tools' }, cropRow, sizeRow, avcRow, cant), left = h('div', { className: 'left' }, stage, h('div', {}, under, times)), side = h('div', { className: 'side' }, tools, figs, h('div', { className: 'does' }, main, going, say, group)); c.el.append(left, side); refresh();
-    Engine.canEncode(o).then(k => { S.stills = k.why !== 'browser' && k.why !== 'decode'; look(0); if (k.ok) return; cropRow.remove(); sizeRow.remove(); avcRow?.remove(); cant.hidden = false; S.ratio = null; S.cap = 0; c.takeCap = null; refresh(); });
+    const tools = h('div', { className: 'tools' }, kindRow, cropRow, sizeRow, rateRow, avcRow, cant, every), left = h('div', { className: 'left' }, stage, photo ? null : h('div', {}, under, times)), side = h('div', { className: 'side' }, tools, figs, h('div', { className: 'does' }, main, going, say, group)); c.el.append(left, side); tune(); refresh();
+    if (photo) { Photo.still(o, pic); cover(c.pic, pic); }
+    else if (sound0) { if (!o.cover) { const g = c.pic.getContext('2d'); drawWave(g, 172, 90, 1, '#2743e3'); } }
+    else Engine.canEncode(o).then(k => { S.stills = k.why !== 'browser' && k.why !== 'decode'; look(0); if (k.ok) return; weak = true; if (S.ratio != null) { ratios.mark(null); setCrop(null); } S.ratio = null; S.cap = 0; S.avc = false; tune(); refresh(); });
   }
-  // every clip at once: first make what still has to be made, then save them all
+  const cover = (to, from) => { const fw = from.naturalWidth || from.width, fh = from.naturalHeight || from.height, k = Math.max(to.width / fw, to.height / fh), w = fw * k, ht = fh * k; to.getContext('2d').drawImage(from, (to.width - w) / 2, (to.height - ht) / 2, w, ht); };
+  // every file at once: first make what still has to be made, then save them all
   async function together(btn, say) { const todo = clips.filter(k => k.pending?.()); if (todo.length) return void todo.forEach(k => k.run()); await save(clips.map(k => k.file?.()).filter(Boolean), say, btn); all(); }
 
   /* ---------- picking ---------- */

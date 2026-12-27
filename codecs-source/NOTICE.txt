@@ -1,0 +1,20 @@
+codecs.wasm and codecs.js
+
+This page uses libraries from the FFmpeg project under the LGPLv2.1 (or later), and LAME under the LGPL.
+They are separate files that the page loads only when a file needs them, so they can be replaced with your own build.
+
+FFmpeg 6.1.1   LGPL-2.1-or-later   https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz
+  Built without --enable-gpl and without --enable-nonfree. No source file was changed.
+  Source archive used: ffmpeg_6.1.1.orig.tar.xz (Ubuntu 24.04 source package "ffmpeg")
+  sha256 8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968
+LAME 3.100     LGPL-2.0-or-later   https://sourceforge.net/projects/lame/files/lame/3.100/
+  No source file was changed. Source archive used: lame_3.100.orig.tar.gz (Ubuntu 24.04 source package "lame")
+  sha256 ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
+zlib 1.3       zlib licence        https://zlib.net/
+
+How to build: Emscripten 3.1.6 (Ubuntu package "emscripten"). Unpack the three archives side by side, run build-libs.sh there
+(it holds the full configure line), then build.sh with that folder as its argument. glue.c is the bridge to the libraries,
+worker.js is added to the end of codecs.js.
+
+glue.c, worker.js and the build scripts are offered under the LGPL-2.1-or-later as well.
+Licence texts: COPYING.LGPLv2.1.txt (FFmpeg), COPYING.LAME.txt (LAME), LICENSE.zlib.txt (zlib).

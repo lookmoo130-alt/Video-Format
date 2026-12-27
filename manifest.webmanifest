@@ -1,6 +1,6 @@
 {
-  "name": "แปลงวิดีโอ",
-  "short_name": "แปลงวิดีโอ",
+  "name": "แปลงไฟล์",
+  "short_name": "แปลงไฟล์",
   "lang": "th",
   "start_url": "./",
   "scope": "./",
