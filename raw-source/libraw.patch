@@ -1,0 +1,67 @@
+--- a/src/decoders/dng.cpp
++++ b/src/decoders/dng.cpp
+@@ -17,6 +17,8 @@
+  */
+ 
+ #include "../../internal/dcraw_defs.h"
++#include <vector>
++bool jxl_tile(INT64 at, unsigned w, unsigned h, int planes, unsigned short *to);
+ 
+ void LibRaw::vc5_dng_load_raw_placeholder()
+ {
+@@ -27,8 +29,29 @@
+ }
+ void LibRaw::jxl_dng_load_raw_placeholder()
+ {
+-  // placeholder only, real decoding implemented in DNG SDK
+-  throw LIBRAW_EXCEPTION_UNSUPPORTED_FORMAT;
++  // each tile is one JPEG XL picture; jxl_tile() (glue.cpp) reads it into 16 bit samples, planes interleaved
++  const int planes = tiff_samples > 0 ? int(tiff_samples) : 1;
++  const unsigned tw = MIN(tile_width, unsigned(raw_width)), th = MIN(tile_length, unsigned(raw_height));
++  if (planes > 4 || !tw || !th || INT64(tw) * th * planes > 0x30000000)
++    throw LIBRAW_EXCEPTION_IO_CORRUPT;
++  const bool many = tile_length < INT_MAX && (tw < raw_width || th < raw_height || tile_width != raw_width);
++  std::vector<ushort> px(size_t(tw) * th * planes);
++  for (unsigned trow = 0; trow < raw_height; trow += th)
++    for (unsigned tcol = 0; tcol < raw_width; tcol += tw)
++    {
++      checkCancel();
++      INT64 save = ftell(ifp);
++      INT64 at = (many || tile_length < INT_MAX) ? INT64(get4()) : save;
++      if (!jxl_tile(at, tw, th, planes, px.data()))
++        throw LIBRAW_EXCEPTION_IO_CORRUPT;
++      fseek(ifp, save + 4, SEEK_SET);
++      for (unsigned r = 0; r < th && trow + r < raw_height; r++)
++      {
++        ushort *rp = px.data() + size_t(r) * tw * planes;
++        for (unsigned c = 0; c < tw && tcol + c < raw_width; c++)
++          adobe_copy_pixel(trow + r, tcol + c, &rp);
++      }
++    }
+ }
+ 
+ void LibRaw::adobe_copy_pixel(unsigned row, unsigned col, ushort **rp)
+--- a/src/utils/decoder_info.cpp
++++ b/src/utils/decoder_info.cpp
+@@ -51,9 +51,7 @@
+   else if (load_raw == &LibRaw::jxl_dng_load_raw_placeholder)
+   {
+     d_info->decoder_name = "jxl_dng_load_raw_placeholder()";
+-#ifndef USE_DNGSDK
+-    d_info->decoder_flags = LIBRAW_DECODER_UNSUPPORTED_FORMAT;
+-#endif
++    d_info->decoder_flags = LIBRAW_DECODER_HASCURVE | LIBRAW_DECODER_ADOBECOPYPIXEL;
+   }
+   else if (load_raw == &LibRaw::canon_600_load_raw)
+   {
+--- a/src/utils/open.cpp
++++ b/src/utils/open.cpp
+@@ -948,7 +948,7 @@
+           adjust_margins = 2;
+ 	  }
+ 
+-      if(adjust_margins) // adjust crop_inset margins
++      if(0 && adjust_margins) // the page demosaics with a border around the crop, so the size stays the one of the camera
+           for (int i = 0; i < 2; i++)
+           {
+               if (imgdata.sizes.raw_inset_crops[i].cleft && imgdata.sizes.raw_inset_crops[i].cleft < 0xffff

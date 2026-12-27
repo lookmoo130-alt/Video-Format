@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227053752">
+<meta name="build" content="20261227063528">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -1390,15 +1390,15 @@ const Engine = (() => {
     end(why = new Problem('cancelled')) { if (this.dead) return; this.dead = why; this.w.terminate(); for (const [, no] of this.wait.values()) no(why); this.wait.clear(); }
   }
   const Soft = {
-    kit: null, table: null,
-    load() {
-      return this.kit ??= (async () => {
+    kits: {}, table: null,
+    load(name = 'codecs') { // name.js + name.wasm; 'raw' holds the decoder of camera RAW
+      return this.kits[name] ??= (async () => {
         const v = document.querySelector('meta[name=build]')?.content, get = async n => { const r = await fetch(n + (v ? '?v=' + v : '')); if (!r.ok) throw new Error(n + ' ' + r.status); return r; };
-        const [js, wasm] = await Promise.all([get('codecs.js').then(r => r.text()), get('codecs.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))]);
+        const [js, wasm] = await Promise.all([get(name + '.js').then(r => r.text()), get(name + '.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))]);
         return { url: URL.createObjectURL(new Blob([js], { type: 'text/javascript' })), wasm };
-      })().catch(e => { this.kit = null; throw new Problem('codecs', String(e?.message || e)); });
+      })().catch(e => { this.kits[name] = null; throw new Problem('codecs', String(e?.message || e)); });
     },
-    async line() { const k = await this.load(), l = new Line(new Worker(k.url)); await l.call('init', { wasm: k.wasm }); return l; },
+    async line(name) { const k = await this.load(name), l = new Line(new Worker(k.url)); await l.call('init', { wasm: k.wasm }); return l; },
     deck() { if (!this.table || this.dead) { this.dead = false; const t = this.table = this.line(); t.then(l => { const end = l.end.bind(l); l.end = w => { if (this.table === t) this.dead = true; end(w); }; }, () => { if (this.table === t) this.dead = true; }); } return this.table; } // shared by the decoders below
   };
   // the calls of VideoDecoder and AudioDecoder, answered by the module
@@ -1560,9 +1560,16 @@ const Photo = (() => {
     const d = await bytes(file, 0, Math.min(file.size, 4096)); if (d.length < 8) return null; const s = chars(d, 0, 16), ext = file.name?.match(/\.(\w+)$/)?.[1].toLowerCase();
     if (d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff) return 'jpeg'; if (s.startsWith('\x89PNG')) return 'png'; if (s.startsWith('GIF8')) return (await moving(file)) ? null : 'gif'; if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'webp'; if (s.startsWith('8BPS')) return 'psd';
     if (s.slice(4, 8) === 'ftyp') { const all = chars(d, 8, Math.min(r32(d, 0), 256) - 8); if (/^crx/.test(all)) return 'raw'; if (/^(avif|avis)/.test(all) || (/^(mif1|miaf|msf1)/.test(all) && /avif/.test(all))) return 'avif'; if (/^(hei[cxms]|hev[cxms]|mif1|msf1)/.test(all)) return 'heic'; return null; }
-    if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return /^(dng|cr2|nef|nrw|arw|sr2|srf|orf|rw2|pef|srw|raf|3fr|iiq|erf|mos|kdc|dcr)$/.test(ext) ? 'raw' : 'tiff'; if (s.startsWith('FUJIFILMCCD') || s.startsWith('IIU\0') || s.startsWith('IIRO') || s.startsWith('MMOR')) return 'raw';
+    if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return /^(dng|gpr|cr2|nef|nrw|arw|sr2|srf|orf|rw2|rwl|pef|srw|raf|3fr|fff|iiq|cap|erf|mef|mos|mdc|kdc|dcr|k25)$/.test(ext) || await sensor(file, d) ? 'raw' : 'tiff'; if (/^(FUJIFILMCCD|IIU\0|II[RT][OS]|MMO[RS]|\0MRM|FOVb|II\x1a\0\0\0HEAPCCDR)/.test(s)) return 'raw';
     if (s.startsWith('\0\0\0\x0cjP  ') || (d[0] === 0xff && d[1] === 0x4f && d[2] === 0xff && d[3] === 0x51)) return 'jp2'; if ((d[0] === 0xff && d[1] === 0x0a) || s.startsWith('\0\0\0\x0cJXL ')) return 'jxl'; if (s.startsWith('BM') && r32(d, 6) === 0) return 'bmp'; if (s.startsWith('\0\0\x01\0') && d[4] && !d[5]) return 'ico';
     if (/^P[1-7]\s/.test(s)) return 'pnm'; if (s.startsWith('DDS ')) return 'dds'; if (d[0] === 10 && d[1] <= 5 && d[2] === 1 && ext === 'pcx') return 'pcx'; if (ext === 'tga') return 'tga'; const t = new TextDecoder().decode(d); if (/^\s*(<\?xml|<!--|<!DOCTYPE svg|<svg)/i.test(t) && /<svg[\s>]/i.test(t)) return 'svg'; return null;
+  }
+  async function sensor(file, d) { // a TIFF that says it is a DNG, or that one of its pictures is what a sensor saw
+    const v = new DataView(d.buffer), le = d[0] === 0x49; let left = 24; const look = async (at, deep) => {
+      if (!at || at + 2 > file.size || !left--) return false; const h = new DataView((await file.slice(at, at + 2 + 12 * 200).arrayBuffer())), n = Math.min(h.getUint16(0, le), 200), subs = []; let photo = -1;
+      for (let i = 0, p = 2; i < n && p + 12 <= h.byteLength; i++, p += 12) { const tag = h.getUint16(p, le), cnt = h.getUint32(p + 4, le); if (tag === 0xc612) return true; if (tag === 0x106) photo = h.getUint16(p + 8, le); if (tag === 0x14a && !deep) { const at = h.getUint32(p + 8, le); if (cnt === 1) subs.push(at); else { const s = new DataView(await file.slice(at, at + 4 * Math.min(cnt, 8)).arrayBuffer()); for (let q = 0; q + 4 <= s.byteLength; q += 4) subs.push(s.getUint32(q, le)); } } }
+      if (photo === 32803 || photo === 34892) return true; for (const s of subs) if (await look(s, true)) return true; return false;
+    }; try { return await look(v.getUint32(4, le)); } catch { return false; }
   }
   async function moving(file) { // more than one picture in the GIF makes it a clip
     const d = await bytes(file), table = v => v & 128 ? 3 << ((v & 7) + 1) : 0; let p = 13 + table(d[10]), n = 0; while (p < d.length && d[p] !== 0x3b) { if (d[p] === 0x2c) { if (++n > 1) return true; p += 10 + table(d[p + 9]) + 1; } else if (d[p] === 0x21) p += 2; else break; while (d[p]) p += d[p] + 1; p++; } return false;
@@ -1570,11 +1577,12 @@ const Photo = (() => {
 
   /* ---------- date, place, camera: read from any file that carries them, written anew without the old thumbnail ---------- */
   const SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8], KEEP = new Set([0x10e, 0x10f, 0x110, 0x11a, 0x11b, 0x128, 0x131, 0x132, 0x13b, 0x13c, 0x8298, 0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f]);
-  function readExif(d) {
+  function readExif(d, as = '') { // as: 'exif' or 'gps' when the block holds only those
     const le = d[0] === 0x49, v = new DataView(d.buffer, d.byteOffset, d.length), out = { le, main: [], exif: [], gps: [], turn: 1, icc: null, tags: new Map() };
     const walk = (at, use) => { if (!at || at + 2 > d.length) return; const n = v.getUint16(at, le); for (let i = 0, p = at + 2; i < n && p + 12 <= d.length; i++, p += 12) { const tag = v.getUint16(p, le), type = v.getUint16(p + 2, le), count = v.getUint32(p + 4, le), size = (SIZE[type] || 0) * count, q = size > 4 ? v.getUint32(p + 8, le) : p + 8; if (!size || q + size > d.length) continue; use(tag, type, count, d.subarray(q, q + size), q); } };
     const num = (type, q) => type === 3 ? v.getUint16(q, le) : v.getUint32(q, le); let e = 0, g = 0;
-    try { walk(v.getUint32(4, le), (tag, type, count, x, q) => { if (tag === 0x112) out.turn = num(type, q); else if (tag === 0x8769) e = num(type, q); else if (tag === 0x8825) g = num(type, q); else if (tag === 0x8773) out.icc = x.slice(); else if (tag === 0x15b) out.tables = x.slice(); else if ([0x111, 0x117, 0x144, 0x145].includes(tag)) out[tag] = Array.from({ length: count }, (_, i) => num(type, q + i * SIZE[type])); else if (KEEP.has(tag)) out.main.push([tag, type, count, x.slice()]); if (type === 3 || type === 4) out.tags.set(tag, num(type, q)); }); walk(e, (tag, type, count, x) => { if (tag !== 0x927c && tag !== 0xa005 && tag !== 0xa002 && tag !== 0xa003 && x.length < 4000) out.exif.push([tag, type, count, x.slice()]); }); walk(g, (tag, type, count, x) => out.gps.push([tag, type, count, x.slice()])); } catch { }
+    const sub = (tag, type, count, x) => { if (tag !== 0x927c && tag !== 0xa005 && tag !== 0xa002 && tag !== 0xa003 && x.length < 4000) out.exif.push([tag, type, count, x.slice()]); }, place = (tag, type, count, x) => out.gps.push([tag, type, count, x.slice()]);
+    try { if (as) { walk(v.getUint32(4, le), as === 'gps' ? place : sub); return out; } walk(v.getUint32(4, le), (tag, type, count, x, q) => { if (tag === 0x112) out.turn = num(type, q); else if (tag === 0x8769) e = num(type, q); else if (tag === 0x8825) g = num(type, q); else if (tag === 0x8773) out.icc = x.slice(); else if (tag === 0x15b) out.tables = x.slice(); else if ([0x111, 0x117, 0x144, 0x145].includes(tag)) out[tag] = Array.from({ length: count }, (_, i) => num(type, q + i * SIZE[type])); else if (KEEP.has(tag)) out.main.push([tag, type, count, x.slice()]); if (type === 3 || type === 4) out.tags.set(tag, num(type, q)); }); walk(e, sub); walk(g, place); } catch { }
     return out;
   }
   function writeExif(x, w, h) {
@@ -1607,8 +1615,47 @@ const Photo = (() => {
       else if (kind === 'webp') { for (let p = 12; p + 8 < file.size;) { const h = await bytes(file, p, p + 8), n = h[4] + (h[5] << 8) + (h[6] << 16) + h[7] * 2 ** 24, t = chars(h, 0, 4), get = () => bytes(file, p + 8, p + 8 + n); if (t === 'EXIF') { const d = await get(); tiff(chars(d, 0, 4) === 'Exif' ? d.slice(6) : d); } else if (t === 'ICCP') o.icc = await get(); else if (t === 'VP8L') o.lossless = true; p += 8 + n + (n & 1); } }
       else if (kind === 'heic' || kind === 'avif') { const m = o.heif = await heif(file); o.icc = m.icc || (m.nclx && (m.nclx[0] === 12 || m.nclx[0] === 9) ? P3() : null); const e = m.items.find(i => i.type === 'Exif'); if (e) { const d = await m.data(e); tiff(d.slice(4 + r32(d, 0))); } }
       else if (kind === 'tiff') { tiff(await bytes(file)); o.icc = o.exif?.icc || null; }
+      else if (kind === 'raw') o.exif = await rawExif(file);
       else if (kind === 'psd') { const h = await bytes(file, 0, Math.min(file.size, 4e6)); let p = 26; p += 4 + r32(h, p); const end = p + 4 + r32(h, p); p += 4; while (p + 12 < Math.min(end, h.length) && chars(h, p, 4) === '8BIM') { const id = r16(h, p + 4), nm = h[p + 6] + 1, q = p + 6 + nm + (nm & 1), n = r32(h, q); if (id === 1039) o.icc = h.slice(q + 4, q + 4 + n); if (id === 1058) tiff(h.slice(q + 4, q + 4 + n)); p = q + 4 + n + (n & 1); } }
     } catch (e) { if (kind === 'heic') throw e; console.warn('extras', e); } return o;
+  }
+
+  /* ---------- camera RAW: read by raw.wasm, which is loaded only then ---------- */
+  async function rawExif(file) {
+    const h = await bytes(file, 0, 128), s = chars(h, 0, 12); let x = null;
+    if (s.startsWith('FUJIFILMCCD')) { const at = r32(h, 84); x = (await extras(file.slice(at, at + r32(h, 88)), 'jpeg')).exif; }
+    else if (s.slice(4, 8) === 'ftyp') { // CR3: one small TIFF for each kind of note
+      const get = {}; const boxes = async (a, z, deep) => { for (let p = a; p + 8 <= z;) { const b = await bytes(file, p, p + 32); let n = r32(b, 0), k = 8; const t = chars(b, 4, 4); if (n === 1) { n = r32(b, 8) * 2 ** 32 + r32(b, 12); k = 16; } if (n < k) break; if (t === 'moov') await boxes(p + k, p + n, 1); else if (t === 'uuid' && deep === 1 && b[k] === 0x85) await boxes(p + k + 16, p + n, 2); else if (/^CMT[124]$/.test(t)) get[t] = await bytes(file, p + k, p + n); p += n; } }; await boxes(0, file.size, 0);
+      if (get.CMT1) { x = readExif(get.CMT1); if (get.CMT2) x.exif = readExif(get.CMT2, 'exif').exif; if (get.CMT4) x.gps = readExif(get.CMT4, 'gps').gps; }
+    } else if (/^(II|MM)/.test(s) && s.slice(6) !== 'HEAPCC') { x = readExif(await bytes(file, 0, Math.min(file.size, 4 << 20))); if (!x.exif.length && file.size > 4 << 20) x = readExif(await bytes(file)); }
+    return x;
+  }
+  const near = (n, v) => { let d = 1; while (d < 10000 && Math.abs(v * d - Math.round(v * d)) > 1e-3 * v * d) d *= 10; return new Uint8Array(new Uint32Array([Math.round(v * d), d]).buffer); };
+  // what the decoder read about the shot, for files whose own notes this page cannot read
+  function shot(x, i, space) {
+    const text = s => asc(s.replace(/[^ -~]/g, '') + '\0'), two = n => String(n).padStart(2, '0'); if (!x || !x.le && !x.main.length && !x.exif.length) x = { le: true, main: [], exif: [], gps: [], turn: 1 }; const has = (l, t) => l.some(e => e[0] === t), add = (l, t, type, count, v) => { if (!has(l, t)) l.push([t, type, count, x.le || type === 2 ? v : v.slice().reverse()]); };
+    if (i.make) add(x.main, 0x10f, 2, i.make.length + 1, text(i.make)); if (i.model) add(x.main, 0x110, 2, i.model.length + 1, text(i.model)); if (i.time > 0) { const t = new Date(i.time * 1000), s = `${t.getFullYear()}:${two(t.getMonth() + 1)}:${two(t.getDate())} ${two(t.getHours())}:${two(t.getMinutes())}:${two(t.getSeconds())}`; add(x.main, 0x132, 2, 20, text(s)); add(x.exif, 0x9003, 2, 20, text(s)); }
+    if (x.le) { if (i.shutter > 0) add(x.exif, 0x829a, 5, 1, i.shutter < 0.5 ? new Uint8Array(new Uint32Array([1, Math.round(1 / i.shutter)]).buffer) : near(1, i.shutter)); if (i.aperture > 0) add(x.exif, 0x829d, 5, 1, near(1, i.aperture)); if (i.iso > 0 && i.iso < 65536) add(x.exif, 0x8827, 3, 1, new Uint8Array(new Uint16Array([i.iso]).buffer)); if (i.focal > 0) add(x.exif, 0x920a, 5, 1, near(1, i.focal)); }
+    x.exif = x.exif.filter(e => e[0] !== 0xa001 && e[0] !== 0xa000); const c = space === 'srgb' ? 1 : 0xffff; x.exif.push([0xa001, 3, 1, x.le ? new Uint8Array([c & 255, c >> 8]) : new Uint8Array([c >> 8, c & 255])]); return x;
+  }
+  async function rawOpen(o, x, hooks) {
+    const { file } = o, lines = [], line = async () => { const l = await Soft.line('raw'); lines.push(l); return l; }, stop = () => { if (hooks.cancelled?.()) throw new Problem('cancelled'); }, name = 'RAW';
+    const wide = (() => { const t = new OffscreenCanvas(1, 1).getContext('2d', { colorSpace: 'display-p3' }); return t?.getContextAttributes?.().colorSpace === 'display-p3'; })();
+    try {
+      const first = await line(), { info, bad } = await first.call('open', { blob: file }); if (bad || !info) throw new Problem('no-decode', name); stop(); const u = await first.call('unpack');
+      if (u.bad) { // a kind that nobody has published how to read: the camera's own JPEG will do, but only at full size
+        const [a, b] = info.big, s = Math.max(info.w, info.h), t = Math.min(info.w, info.h); if (Math.max(a, b) < s * 0.97 || Math.min(a, b) < t * 0.97) throw new Problem('no-decode', name);
+        const { data } = await first.call('big'), src = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }), { imageOrientation: 'none' }); lines.forEach(l => l.end());
+        const f = (info.flip & 4) && (src.width > src.height) !== (info.w > info.h) ? info.flip : (info.flip & 4) ? 0 : info.flip, W = f & 4 ? src.height : src.width, H = f & 4 ? src.width : src.height, rows = Math.max(1, Math.floor(8e6 / W)); o.w = W; o.h = H;
+        for (let y = 0; y < H; y += rows) { const n = Math.min(rows, H - y), k = new OffscreenCanvas(W, n), g = k.getContext('2d'); g.translate(0, -y); if (f & 4) g.transform(0, f & 1 ? -1 : 1, f & 2 ? -1 : 1, 0, f & 2 ? W : 0, f & 1 ? H : 0); else g.transform(f & 1 ? -1 : 1, 0, 0, f & 2 ? -1 : 1, f & 1 ? W : 0, f & 2 ? H : 0); g.drawImage(src, 0, 0); o.parts.push({ src: await createImageBitmap(k), y, h: n }); } src.close(); o.exif = shot(x, info, 'srgb'); return o;
+      }
+      // colour filter patterns take time to work out, so several workers share them; the others read the file while the first one fits the look
+      const mosaic = info.filters > 0, n = mosaic && info.w * info.h > 6e6 ? Math.max(1, Math.min(info.w * info.h > 3e7 ? 2 : 3, (navigator.hardwareConcurrency || 4) - 1)) : 1, more = Array.from({ length: n - 1 }, async () => { try { const l = await line(); if ((await l.call('open', { blob: file })).bad || (await l.call('unpack')).bad) return null; return l; } catch { return null; } });
+      const L = await first.call('fit', { p3: wide }); if (L.bad) throw new Problem('broken', String(L.bad)); stop(); o.w = L.w; o.h = L.h; if (L.p3) { o.space = 'display-p3'; o.icc = P3(); }
+      const rows = Math.max(1, Math.min(L.h, Math.floor((mosaic && info.filters === 9 ? 6e6 : 4e6) / L.w))), jobs = []; for (let y = 0; y < L.h; y += rows) jobs.push({ x: 0, y, w: L.w, h: Math.min(rows, L.h - y) }); const total = jobs.length; let done = 0;
+      const run = async l => { for (let j; (j = jobs.shift());) { const r = await l.call('piece', j); if (r.bad) throw new Problem('broken', String(r.bad)); const d = new Uint8ClampedArray(r.data.buffer), im = L.p3 ? new ImageData(d, j.w, j.h, { colorSpace: o.space }) : new ImageData(d, j.w, j.h); o.parts.push({ src: await createImageBitmap(im, { premultiplyAlpha: 'none' }), y: j.y, h: j.h }); hooks.progress?.(++done / total); stop(); } };
+      await Promise.all([run(first), ...more.map(async p => { const l = await p; if (l && jobs.length) { try { await l.call('look', { look: L.look }); } catch { return; } await run(l); } })]); o.parts.sort((a, b) => a.y - b.y); o.exif = shot(x, info, o.space); return o;
+    } finally { lines.forEach(l => l.end()); }
   }
 
   /* ---------- HEIC, as phones store photos: a grid of H.265 squares ---------- */
@@ -1657,10 +1704,10 @@ const Photo = (() => {
 
   const MIME = { jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', heic: 'image/heic', avif: 'image/avif', tiff: 'image/tiff', psd: 'image/vnd.adobe.photoshop', jp2: 'image/jp2', ico: 'image/x-icon', svg: 'image/svg+xml', jxl: 'image/jxl' };
   async function open(file, kind, hooks = {}) {
-    if (kind === 'raw') throw new Problem('photo-raw'); const x = await extras(file, kind), o = { file, kind, label: LABEL[kind], exif: x.exif, lossless: x.lossless, space: 'srgb', icc: null, parts: [], drops: [] }, space = spaceOf(x.icc);
-    if (kind === 'tiff' && x.exif?.tags.get(0x106) === 32803) throw new Problem('photo-raw');
+    const x = await extras(file, kind), o = { file, kind, label: LABEL[kind], exif: x.exif, lossless: x.lossless, space: 'srgb', icc: null, parts: [], drops: [] }, space = spaceOf(x.icc);
     o.drop = () => { o.drops.forEach(f => f()); o.parts.forEach(p => p.src.close?.()); };
     try {
+      if (kind === 'raw') return await rawOpen(o, x.exif, hooks);
       if (MIME[kind]) { // the browser's own reader first
         const url = URL.createObjectURL(file.slice(0, file.size, MIME[kind])), img = new Image(); img.src = url; const ok = await img.decode().then(() => true, () => img.complete && img.naturalWidth > 0); 
         if (ok && img.naturalWidth) {
@@ -1674,7 +1721,7 @@ const Photo = (() => {
     } catch (e) { o.drop(); if (e instanceof Problem) throw e; throw new Problem(e?.name === 'RangeError' ? 'memory' : 'broken', String(e)); }
   }
   // draws a part of the picture (in its own pixels) so that it fills w by h; top rows are skipped by `from`
-  function paint(g, o, c, w, h, from = 0) { g.imageSmoothingEnabled = w !== c.w || h !== c.h; g.imageSmoothingQuality = 'high'; const kx = w / c.w, ky = h / c.h; for (const p of o.parts) g.drawImage(p.src, -c.x * kx, (p.y - c.y) * ky - from, o.w * kx, p.h * ky); }
+  function paint(g, o, c, w, h, from = 0) { g.imageSmoothingEnabled = w !== c.w || h !== c.h; g.imageSmoothingQuality = 'high'; const kx = w / c.w, ky = h / c.h; for (const p of o.parts) { if (o.parts.length < 2 || !g.imageSmoothingEnabled) { g.drawImage(p.src, -c.x * kx, (p.y - c.y) * ky - from, o.w * kx, p.h * ky); continue; } const a = Math.floor((p.y - c.y) * ky), b = p.y + p.h >= o.h ? (p.y + p.h - c.y) * ky : Math.floor((p.y + p.h - c.y) * ky); if (b <= a) continue; const s = Math.max(0, a / ky + c.y - p.y), e = Math.min(p.h, b / ky + c.y - p.y); g.drawImage(p.src, 0, s, o.w, e - s, -c.x * kx, a - from, o.w * kx, b - a); } } // parts meet on whole rows, so no seam shows
   function still(o, canvas, side = 1400) { const k = Math.min(1, side / Math.max(o.w, o.h)); canvas.width = Math.max(1, Math.round(o.w * k)); canvas.height = Math.max(1, Math.round(o.h * k)); const g = canvas.getContext('2d', { colorSpace: o.space }) || canvas.getContext('2d'); paint(g, o, { x: 0, y: 0, w: o.w, h: o.h }, canvas.width, canvas.height); }
 
   /* ---------- writing JPEG: baseline, with every colour detail kept at the highest setting ---------- */
@@ -1746,7 +1793,7 @@ const Photo = (() => {
     for (; round < 9; round++) { const r = await once(q, k, round); if (r.blob && r.blob.size <= limit) { best = r; lo = q; if (!hi && q >= 96) break; } else hi = q; if (hi && !lo && q <= 62) { k *= r.blob ? Math.max(0.4, Math.min(0.9, Math.sqrt(limit / r.blob.size))) : 0.6; hi = 0; q = 78; if (c.w * k < 40) break; continue; } if (lo && (hi || 97) - lo <= 2) break; q = Math.round(lo ? ((hi || 97) + lo) / 2 : Math.max(60, hi - 14)); }
     if (!best) throw new Problem('limit-small'); return best;
   }
-  return { sniff, open, still, make, frame, LABEL, writeExif, readExif, spaceOf, P3 };
+  return { sniff, open, still, make, frame, LABEL, writeExif, readExif, rawExif, spaceOf, P3 };
 })();
 
 </script>
@@ -1788,7 +1835,7 @@ const Photo = (() => {
   }
 
   const PROBLEM = {
-    empty: () => 'ไฟล์ว่างเปล่า', blank: () => 'ไฟล์นี้ไม่มีข้อมูล', 'not-ts': () => 'ไม่รองรับไฟล์ชนิดนี้', old: i => 'ยังไม่รองรับไฟล์แบบ ' + i, broken: () => 'ไฟล์ไม่สมบูรณ์', 'no-decode': i => 'เครื่องนี้อ่านไฟล์แบบ ' + i + ' ไม่ได้', 'no-video': () => 'ไม่พบภาพหรือเสียงในไฟล์นี้', 'no-sound': () => 'ไม่พบเสียงในไฟล์นี้', scrambled: () => 'ไฟล์นี้ถูกล็อกไว้', codecs: () => 'โหลดตัวอ่านไฟล์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'photo-raw': () => 'ยังไม่รองรับภาพ RAW',
+    empty: () => 'ไฟล์ว่างเปล่า', blank: () => 'ไฟล์นี้ไม่มีข้อมูล', 'not-ts': () => 'ไม่รองรับไฟล์ชนิดนี้', old: i => 'ยังไม่รองรับไฟล์แบบ ' + i, broken: () => 'ไฟล์ไม่สมบูรณ์', 'no-decode': i => 'เครื่องนี้อ่านไฟล์แบบ ' + i + ' ไม่ได้', 'no-video': () => 'ไม่พบภาพหรือเสียงในไฟล์นี้', 'no-sound': () => 'ไม่พบเสียงในไฟล์นี้', scrambled: () => 'ไฟล์นี้ถูกล็อกไว้', codecs: () => 'โหลดตัวอ่านไฟล์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่',
     'video-codec': i => 'ยังไม่รองรับภาพแบบ ' + i, memory: () => 'ไฟล์ใหญ่เกินที่เบราว์เซอร์นี้รับได้', space: () => 'พื้นที่ในเครื่องไม่พอ', transcode: () => 'สร้างไฟล์ไม่สำเร็จ',
     'encode-size': () => 'เครื่องนี้สร้างภาพขนาดนี้ไม่ได้', 'limit-small': () => 'ขนาดเล็กเกินไปสำหรับไฟล์นี้', 'crop-check': () => 'ภาพที่ได้ไม่ตรงกับที่เลือก จึงไม่ได้สร้างไฟล์', 'mp4-broken': () => 'ไฟล์ไม่สมบูรณ์'
   };
