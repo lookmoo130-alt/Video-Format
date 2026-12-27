@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227082050">
+<meta name="build" content="20261227083923">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -54,7 +54,10 @@ button:disabled{opacity:.5;cursor:default}
 .stage img{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;object-fit:contain}.stage.cover{--tall:30svh}.stage.mutepic canvas,.stage.mutepic video{opacity:.35}
 .wave .strip,.wave .playbtn{height:120px}.wave .film{color:light-dark(#2743e3,#93a4ff)}.heard{display:grid;gap:14px}.heard audio{width:100%}
 .bar2{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center}.bar2.still{grid-template-columns:minmax(0,1fr)}.playbtn{height:60px;padding:0;display:grid;place-items:center}.playbtn svg{width:26px;height:26px}.playbtn .no,.playing .playbtn .go{display:none}.playing .playbtn .no{display:inline}
-.wait{aspect-ratio:16/9;max-height:44svh;width:100%;border-radius:12px;background:var(--panel);display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center}.wait .track{width:min(60vw,320px)}.ask .main{display:grid;place-content:center;text-decoration:none;width:min(60vw,320px)}
+.wait{aspect-ratio:16/9;max-height:44svh;width:100%;border-radius:12px;background:var(--panel);display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center}.wait .track{width:min(60vw,320px)}
+.time{color:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}.time:empty{display:none}#rest{text-align:center;margin-top:18px;display:grid;gap:4px}#rest[hidden]{display:none}.stay{color:var(--soft);font-size:14px;line-height:1.45;text-wrap:balance}.going .stay{grid-column:1/-1;font-weight:400;font-size:14px;margin:0}.going .time{font-weight:400;margin-left:8px}
+.late{visibility:hidden;animation:late 0s .8s forwards}@keyframes late{to{visibility:visible}}
+.ask .main{display:grid;place-content:center;text-decoration:none;width:min(60vw,320px)}
 .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--blueink)}
 .veil{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:10px}.veil i{position:absolute;box-shadow:0 0 0 9999px #000a}
 .crop{position:absolute;box-shadow:0 0 0 2px #fff,0 0 0 3px #0008;cursor:move;touch-action:none}
@@ -84,7 +87,7 @@ button:disabled{opacity:.5;cursor:default}
 .link{background:none;color:var(--blueink);padding:4px 0;min-height:44px}.rowtop{display:flex;justify-content:space-between;align-items:center}.rowtop p{font-weight:600}
 .figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding-top:12px}
 .figs dt{font-size:13px;color:var(--soft)}.figs dd{margin:0;font-weight:700;font-size:clamp(17px,4.6vw,21px);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.figs small{display:block;font-weight:400;font-size:13px;line-height:1.4;color:var(--soft);min-height:1.4em}
-.does{display:grid;gap:10px}.does .say{font-size:15px;text-align:center}.does .say:empty{display:none}
+.does{display:grid;gap:10px}.does .say{font-size:15px;text-align:center}.does .say:empty{display:none}.does>.stay{text-align:center}
 .going{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px}.going p{font-weight:600;font-size:15px;margin-bottom:6px;font-variant-numeric:tabular-nums}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair>:only-child{grid-column:1/-1}
 .busy .tools{opacity:.45;pointer-events:none}
@@ -122,6 +125,7 @@ button:disabled{opacity:.5;cursor:default}
   <header class="head"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2743e3"/><path d="M14 25V14H25M39 14H50V25M50 39V50H39M25 50H14V39" fill="none" stroke="#fff" stroke-width="5"/><path d="M26 22.5V41.5L43 32Z" fill="#fff"/></svg>แปลงไฟล์</div><button id="more" type="button">เพิ่มไฟล์</button></header>
   <ol id="clips" hidden></ol>
   <div id="views"></div>
+  <div id="rest" hidden></div>
 </main>
 <input type="file" id="file" multiple hidden>
 <script>
@@ -733,25 +737,32 @@ const Engine = (() => {
   const read = async (f, a, b) => new Uint8Array(await f.slice(a, b).arrayBuffer());
 
   const u8str = (d, n) => String.fromCharCode(...d.subarray(0, n));
+  // one bar for every stage of opening a file. Each stage counts for the seconds it usually takes, so the bar moves evenly and the time left can be told from it
+  const STAGES = ['read', 'more', 'sound', 'pack'], READ = 600e6, MORE = 150e6, SOUND = 70, PACK = 220e6;
+  function pacer({ progress, cancelled } = {}, size) {
+    const cost = { read: size / READ, more: 0, sound: 0, pack: size / PACK }, done = {}, expect = (k, v) => { cost[k] = v; };
+    return { cancelled, expect, heads: ({ lost = 0, sounds = [], secs = 0 }) => { expect('more', lost ? size / MORE : 0); expect('sound', secs * (lost + sounds.filter(t => t.codec !== 'aac').length) / SOUND); }, on: k => v => { for (const e of STAGES) { if (e === k) break; done[e] = 1; } done[k] = v; let a = 0, b = 0; for (const e of STAGES) { a += cost[e] * (done[e] || 0); b += cost[e]; } progress?.(b ? Math.min(1, a / b) : 0); } };
+  }
   async function open(file, hooks = {}) {
     if (!file.size) throw new Problem('empty');
     const d = await read(file, 0, 16), s = u8str(d, d.length), only = s.startsWith('ID3') || s.startsWith('fLaC') || (s.startsWith('RIFF') && s.slice(8, 12) === 'WAVE') || s.startsWith('RF64') || (s.startsWith('FORM') && /^AIF[FC]/.test(s.slice(8))) || s.startsWith('caff') || s.startsWith('#!AMR') || s.startsWith('MAC ') || s.startsWith('wvpk') || (d[0] === 0xff && !!(adts(d, 0) || mpa(d, 0)));
-    let why = null; if (!only) try { return await openHere(file, hooks); } catch (e) { if (!['video-codec', 'old', 'not-ts', 'no-video', 'broken', 'mp4-broken'].includes(e?.code)) throw e; why = e; }
-    const part = (a, b) => ({ ...hooks, progress: v => hooks.progress?.(a + (b - a) * v) }); let r;
+    let why = null; if (!only) try { return await openHere(file, pacer(hooks, file.size)); } catch (e) { if (!['video-codec', 'old', 'not-ts', 'no-video', 'broken', 'mp4-broken'].includes(e?.code)) throw e; why = e; }
+    const pace = pacer(hooks, file.size); let r;
     try {
-      r = await softOpen(file, part(0, 0.5)); if (!r) throw new Problem('no-video'); if (r.sound) return { kind: 'sound', sound: await openSound(r.sound, hooks), outputs: [] };
-      const n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes, badSubs: why?.lines?.badSubs }; return { kind: 'old', outputs: [await finish({ ...r.source, subs: why?.lines?.subs }, r.list, 'old', n, part(0.5, 1))], notes: n };
+      r = await softOpen(file, { cancelled: hooks.cancelled, progress: pace.on('read'), heads: pace.heads }); if (!r) throw new Problem('no-video'); if (r.sound) return { kind: 'sound', sound: await openSound(r.sound, hooks), outputs: [] };
+      const n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes, badSubs: why?.lines?.badSubs }; return { kind: 'old', outputs: [await finish({ ...r.source, subs: why?.lines?.subs }, r.list, 'old', n, { cancelled: hooks.cancelled, pace })], notes: n };
     } catch (e) { const x = e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; throw !why || ['cancelled', 'memory', 'space', 'codecs', 'video-codec', 'no-decode'].includes(x?.code) ? x : why; }
   }
   // sound that the readers here do not know is read by the module, beside the pictures they do know
   async function addSound(file, n, hooks, lost = []) { if (!n.badAudio.length) return null; try { const r = await softOpen(file, { ...hooks, want: 'audio', lost }); if (!r?.xs) return null; n.badAudio = r.left; return r; } catch (e) { if (e?.code === 'cancelled') throw e; console.warn('sound', e); return null; } }
-  async function openHere(file, { progress = () => { }, cancelled = () => false } = {}) {
+  async function openHere(file, pace) {
+    const { cancelled = () => false } = pace, progress = pace.on('read'), on = k => ({ cancelled, progress: pace.on(k) });
     const head = await read(file, 0, Math.min(file.size, 8 << 20)), first = u8str(head, 12), four = first.slice(4, 8);
     const magic = (...b) => b.every((v, i) => head[i] === v), known = ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip', 'styp', 'moof'].includes(four) ? 'mp4' : magic(0x1a, 0x45, 0xdf, 0xa3) ? 'mkv' : first.startsWith('RIFF') && first.slice(8, 11) === 'AVI' ? 'avi' : first.startsWith('FLV') ? 'flv' : null;
     if (known) {
-      const part = (a, b) => ({ cancelled, progress: v => progress(a + (b - a) * v) }), r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, part(0, 0.5)).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
-      const x = await addSound(file, n, { cancelled }, r.lost); if (x) { r.list.push(...x.xs); const src = r.source ||= { blob: file, base: 0 }, d = src.drop; src.drop = () => { d?.(); x.drop(); }; r.same = false; }
-      const o = await finish({ ...(r.source || { blob: file, base: 0 }), subs: r.subs }, r.list, known, n, part(0.5, 1), r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
+      if (known === 'mp4') pace.expect('read', 0); const r = await { mp4: openMp4, mkv: openMkv, avi: openAvi, flv: openFlv }[known](file, { ...on('read'), heads: pace.heads }).catch(e => { throw e instanceof TypeError || e instanceof RangeError ? new Problem('broken', String(e)) : e; }), n = { lost: 0, jumps: 0, skipped: 0, other: 0, ...r.notes };
+      const x = await addSound(file, n, on('more'), r.lost); if (x) { r.list.push(...x.xs); const src = r.source ||= { blob: file, base: 0 }, d = src.drop; src.drop = () => { d?.(); x.drop(); }; r.same = false; }
+      const o = await finish({ ...(r.source || { blob: file, base: 0 }), subs: r.subs }, r.list, known, n, { cancelled, pace }, r.same); return { kind: o.same ? 'mp4' : known === 'mp4' ? 'mov' : known, outputs: [o], notes: n };
     }
     const old = magic(0x30, 0x26, 0xb2, 0x75) ? 'WMV' : magic(0, 0, 1, 0xba) || magic(0, 0, 1, 0xb3) ? 'MPEG' : first.startsWith('.RMF') ? 'RealMedia' : first.startsWith('OggS') ? 'Ogg' : null; if (old) throw new Problem('old', old);
     const stride = findStride(head);
@@ -776,13 +787,13 @@ const Engine = (() => {
       if (mx.scrambled > mx.packets / 4) throw new Problem('scrambled');
       throw new Problem('no-video');
     }
-    for (const v of videos) await v.store.close();
+    for (const v of videos) await v.store.close(); if (mx.badAudio.size) pace.expect('more', file.size / MORE);
     const outputs = [], n = {
         lost: mx.lost, jumps: mx.clock.jumps, skipped: videos.reduce((a, v) => a + v.skipped, 0), resized: videos.some(v => v.changed), guessed: videos.some(v => v.guessed > v.size.length / 2),
         badAudio: [...mx.badAudio], silentTrack: all.some(t => t.kind === 'audio' && !t.size.length), other: mx.other.size, badVideo: [...mx.badVideo]
       };
-    const x = n.jumps ? null : await addSound(file, n, { cancelled }, mx.gone); let users = videos.length;
-    for (const v of videos) outputs.push(await finish({ blob: new Blob(v.store.parts), base: 0, drop: () => { v.store.drop(); if (x && !--users) x.drop(); } }, [...[v, ...sound].map(t => ({ track: t, times: t.kind === 'video' ? videoTimes(t) : audioTimes(t), at: t.where.get(v.store) })), ...(x ? x.xs : [])], 'ts', n, { cancelled }));
+    const x = n.jumps ? null : await addSound(file, n, on('more'), mx.gone); let users = videos.length;
+    for (const v of videos) outputs.push(await finish({ blob: new Blob(v.store.parts), base: 0, drop: () => { v.store.drop(); if (x && !--users) x.drop(); } }, [...[v, ...sound].map(t => ({ track: t, times: t.kind === 'video' ? videoTimes(t) : audioTimes(t), at: t.where.get(v.store) })), ...(x ? x.xs : [])], 'ts', n, videos.length > 1 ? { cancelled } : { cancelled, pace }));
     return { kind: 'ts', outputs, notes: n };
     } catch (e) { for (const s of stores) s.drop(); throw e; }
   }
@@ -813,12 +824,12 @@ const Engine = (() => {
   const inflate = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 
   /* ---------- Matroska and WebM ---------- */
-  async function openMkv(file, { progress = () => { }, cancelled = () => false }) {
+  async function openMkv(file, { progress = () => { }, cancelled = () => false, heads = () => { } }) {
     const R = new Reader(file, 4 << 20), end = file.size, uint = d => { let v = 0; for (const b of d) v = v * 256 + b; return v; }, flt = d => { const v = new DataView(d.buffer, d.byteOffset, d.length); return d.length === 4 ? v.getFloat32(0) : d.length === 8 ? v.getFloat64(0) : 0; };
     const vint = (d, p, keep) => { const b = d[p]; if (!b) return null; let n = 1; while (!(b & (0x80 >> (n - 1)))) n++; if (p + n > d.length) return null; let v = keep ? b : b & (0xff >> n), ones = (b & (0xff >> n)) === 0xff >> n; for (let i = 1; i < n; i++) { v = v * 256 + d[p + i]; ones &&= d[p + i] === 255; } return { v, n, open: ones }; };
     const kids = d => { const o = []; for (let p = 0; p < d.length;) { const id = vint(d, p, true); if (!id) break; const s = vint(d, p + id.n); if (!s) break; p += id.n + s.n; o.push([id.v, d.subarray(p, p + s.v)]); p += s.v; } return o; };
     const pick = (list, id) => list.find(e => e[0] === id)?.[1], num = (list, id, other) => { const d = pick(list, id); return d ? uint(d) : other; };
-    const lost = []; let heard = 0, scale = 1e6, cluster = 0, group = null, short = false, seen = 0; const tracks = new Map(), bad = { v: [], a: [], s: 0 }, subs = [], TEXT = { 'S_TEXT/UTF8': 'srt', 'S_TEXT/ASCII': 'srt', 'S_TEXT/ASS': 'ass', 'S_TEXT/SSA': 'ass', S_ASS: 'ass', S_SSA: 'ass', 'S_TEXT/WEBVTT': 'vtt', 'D_WEBVTT/SUBTITLES': 'webm', 'D_WEBVTT/CAPTIONS': 'webm' };
+    const lost = []; let secs = 0, heard = 0, scale = 1e6, cluster = 0, group = null, short = false, seen = 0; const tracks = new Map(), bad = { v: [], a: [], s: 0 }, subs = [], TEXT = { 'S_TEXT/UTF8': 'srt', 'S_TEXT/ASCII': 'srt', 'S_TEXT/ASS': 'ass', 'S_TEXT/SSA': 'ass', S_ASS: 'ass', S_SSA: 'ass', 'S_TEXT/WEBVTT': 'vtt', 'D_WEBVTT/SUBTITLES': 'webm', 'D_WEBVTT/CAPTIONS': 'webm' };
     const VID = { 'V_MPEG4/ISO/AVC': H264, 'V_MPEGH/ISO/HEVC': H265, V_VP8: 'vp8', V_VP9: 'vp9', V_AV1: 'av1' }, NAME = { 'V_MS/VFW/FOURCC': 'VFW', V_MPEG2: 'MPEG-2', V_MPEG1: 'MPEG-1' };
     const setup = d => {
       for (const [id, e] of kids(d)) {
@@ -871,7 +882,7 @@ const Engine = (() => {
       const body = p + id.n + s.n, whole = body + s.v;
       if ([0x18538067, 0x1f43b675, 0xa0].includes(id.v)) { group = id.v === 0xa0 ? [] : null; p = body; continue; }
       if (s.open) { p = body; continue; }
-      if (id.v === 0x1549a966) scale = num(kids(await read(file, body, whole)), 0x2ad7b1, 1e6); else if (id.v === 0x1654ae6b) { if (!tracks.size) setup(await read(file, body, whole)); }
+      if (id.v === 0x1549a966) { const k = kids(await read(file, body, whole)), d = pick(k, 0x4489); scale = num(k, 0x2ad7b1, 1e6); if (d) secs = flt(d) * scale / 1e9 || 0; } else if (id.v === 0x1654ae6b) { if (!tracks.size) { setup(await read(file, body, whole)); heads({ lost: lost.length, sounds: [...tracks.values()].filter(t => t.kind === 'audio'), secs }); } }
       else if (id.v === 0xe7) { cluster = uint(await R.get(body, s.v)); group = null; } else if (id.v === 0xa3) { group = null; await block(body, s.v); } else if (id.v === 0xa1) await block(body, s.v, true);
       else if (id.v === 0x9b && group) group.last = uint(await R.get(body, s.v)); else if (id.v === 0xfb && group) for (const t of group) t.key[t.key.length - 1] = t.kind === 'audio';
       if (group?.cue && group.last != null) group.cue.b = group.cue.a + Math.round(group.last * scale * 9e-5);
@@ -1157,10 +1168,11 @@ const Engine = (() => {
   // several sound tracks stay several, the one the file plays by itself comes first
   async function finish(src, list, kind, notes, hooks, same = false) {
     const o0 = { t0: 0, ...src }, v = list[0], sounds = [], drops = [src.drop]; notes.badAudio = [...notes.badAudio]; if (kind !== 'mp4' && kind !== 'mov') o0.t0 = Math.min(...list.map(x => x.times.start));
-    const drop = () => drops.forEach(f => f?.()), heard = list.slice(1).sort((x, y) => x.track.nth - y.track.nth), main = Math.max(0, heard.findIndex(x => x.track.on)); heard.unshift(...heard.splice(main, 1)); let done = 0;
+    const drop = () => drops.forEach(f => f?.()), heard = list.slice(1).sort((x, y) => x.track.nth - y.track.nth), main = Math.max(0, heard.findIndex(x => x.track.on)); heard.unshift(...heard.splice(main, 1)); let done = 0; const { pace, ...plain } = hooks || {}, hears = x => x.track.codec === 'aac' && !x.track.prefix ? 0 : x.times.length / HZ / SOUND;
+    pace?.expect('sound', heard.reduce((n, x) => n + hears(x), 0)); pace?.expect('pack', same || !COPY.includes(v.track.codec) ? 0 : list.reduce((n, x) => n + x.track.bytes, 0) / PACK);
     try {
       for (const x of heard) {
-        const nth = done++, t = x.track, on = { ...hooks, progress: v => hooks?.progress?.((nth + v) / heard.length * 0.7) }; if (same && nth && t.entry && heard[0].track.codec === 'aac' && !x.blob) { sounds.push(x); continue; } // an MP4 that is fine as it is stays whole
+        const nth = done++, t = x.track, on = { ...plain, progress: v => pace?.on('sound')((nth + v) / heard.length) }; if (same && nth && t.entry && heard[0].track.codec === 'aac' && !x.blob) { sounds.push(x); continue; } // an MP4 that is fine as it is stays whole
         if (t.codec === 'aac' && !t.prefix) { sounds.push(x); continue; } if (t.codec === 'aac') { sounds.push(x); same = false; continue; }
         if (/^(ac|ec)-3$/.test(t.codec) && !t.info.dac3 && !t.info.dec3 && !t.entry) { const at = (x.base ?? o0.base) + x.at[0]; let d = await read(x.blob ?? o0.blob, at, at + 16); if (t.prefix) d = concat([t.prefix, d]); const h = ac3(d, 0); if (h) { t.info.dac3 = h.dac3; t.info.dec3 = h.dec3; } }
         const made = await toAac(o0, x, on); if (made || t.codec !== 'aac') same = false; if (made) { sounds.push(made); drops.push(made.drop); } else if (canCopySound(t)) sounds.push(x); else notes.badAudio.push(soundName(t));
@@ -1171,7 +1183,7 @@ const Engine = (() => {
       if (o.raw && t.prefix) throw new Problem('video-codec', { vp8: 'VP8', vp9: 'VP9', av1: 'AV1' }[t.codec] || 'H.264');
       if (o.raw) { sniff(t); o.depth = t.info.depth; if (COPY.includes(t.codec) && !(await canEncode(o)).ok) o.raw = false; else return o; }
       o.same = same; if (same) { await readable(o.blob); return o; }
-      const p = await pack(o, now, sounds.some(x => x.drop) ? { ...hooks, progress: v => hooks?.progress?.(0.7 + v * 0.3) } : hooks); if (p.drop) drops.push(p.drop); return { ...o, ...p, same: false, drop };
+      const p = await pack(o, now, { ...plain, progress: pace?.on('pack') }); if (p.drop) drops.push(p.drop); return { ...o, ...p, same: false, drop };
     } catch (e) { drop(); throw e; }
   }
   // decoder names for the web codecs, read from the first picture
@@ -1581,7 +1593,7 @@ const Engine = (() => {
   const videoDecoder = (o, on) => new (o.soft ? SoftDecoder : VideoDecoder)(on);
 
   /* reads the packets of the best picture track and the best sound track of any file the module knows; want: 'audio' for the sound only */
-  async function softOpen(file, { progress = () => { }, cancelled = () => false, want = null, lost = [] } = {}) {
+  async function softOpen(file, { progress = () => { }, cancelled = () => false, want = null, lost = [], heads = () => { } } = {}) {
     const l = await Soft.line(), stores = [];
     try {
       const { info, bad } = await l.call('open', { blob: file, name: file.name || '' }); if (!info) throw new Problem('not-ts', String(bad));
@@ -1598,7 +1610,7 @@ const Engine = (() => {
         if (s.codec === 'aac' && s.extra?.length > 1) { t.codec = 'aac'; t.info = aacInfo(s.extra); return t; }
         t.soft = { dec: s.dec, extra: s.extra, tag: s.tag, align: s.align, bits: s.bits, kbps: s.kbps, sound: !video, odd: video && !!((s.w | s.h) & 1) }; return t;
       });
-      const store = new Store(); stores.push(store); if (file.size > DISK_FROM) await store.useDisk(); let read = 0;
+      heads({ sounds: tracks.filter(t => t.kind === 'audio'), secs: info.seconds || 0 }); const store = new Store(); stores.push(store); if (file.size > DISK_FROM) await store.useDisk(); let read = 0;
       for (let done = false; !done;) {
         const r = await l.call('read', { room: 3e6, kinds: !!v, want: tracks.map(t => t.i) }); done = r.done;
         for (const p of r.list) { const t = tracks.find(t => t.i === p.track); if (p.pal && t.soft) t.soft.pal ??= p.pal; t.at.push(store.size); store.put(p.data); t.size.push(p.data.length); t.bytes += p.data.length; t.key.push(t.kind === 'audio' || p.key); t.kinds.push(p.kind); read += p.data.length; if (t.kind === 'audio') { t.pts.push(Number.isFinite(p.pts) ? Math.round(p.pts) : Number.isFinite(p.dts) ? Math.round(p.dts) : null); t.dts.push(Math.round(p.dur * t.info.rate / HZ)); } else { t.pts.push(p.pts); t.dts.push(p.dts); } }
@@ -1957,6 +1969,47 @@ const Photo = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const CODEC = { h264: 'H.264', h265: 'H.265', vp8: 'VP8', vp9: 'VP9', av1: 'AV1' };
 
+  /* ---------- work under way: the time that is left, the screen kept awake, and work that stopped because the page was left ---------- */
+  const phone = /iP(hone|ad|od)|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const stay = () => h('p', { className: 'stay late', textContent: 'เปิดหน้านี้ค้างไว้จนเสร็จ' + (phone ? ' อย่าสลับแอปหรือล็อกหน้าจอ' : '') });
+  const LEFT = 'งานหยุดเพราะออกจากหน้านี้';
+  const Work = (() => {
+    const jobs = new Set(), speed = {}; let lock = null, wants = 0, timer = 0, was = 0, shown = null, back = 0, away = false; // speed: how much faster than the usual cost this device is, for each kind of work
+    const awake = async () => { if ((!jobs.size && !wants) || lock || document.hidden || !navigator.wakeLock) return; lock = 'wait'; try { const l = await navigator.wakeLock.request('screen'); lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); if (!jobs.size && !wants) l.release().catch(() => { }); } catch { lock = null; } };
+    const sleep = () => { if (!jobs.size && !wants && lock?.release) lock.release().catch(() => { }); };
+    const note = () => { try { if (document.hidden && jobs.size) sessionStorage.setItem('work', JSON.stringify([...jobs].map(j => [j.name, j.size]))); else sessionStorage.removeItem('work'); } catch { } }; // read again if the phone throws the page away
+    const rateOf = j => { const [t0, p0] = j.seen[0] || [0, 0], dt = j.t - t0, dp = j.p - p0; return dt >= 2.5 && dp > 0 ? dp / dt : j.rate; };
+    const words = (s, all = jobs.size > 1) => { s = Math.round(s); if (s < 2) return 'ใกล้เสร็จแล้ว'; const m = Math.floor(s / 60), two = v => String(v).padStart(2, '0'); return (all ? 'ทุกไฟล์' : '') + 'เหลืออีกประมาณ ' + (s < 60 ? s + ' วินาที' : s < 3600 ? m + ':' + two(s % 60) + ' นาที' : Math.floor(m / 60) + ':' + two(m % 60) + ':' + two(s % 60) + ' ชั่วโมง'); };
+    function tick() {
+      const now = performance.now(); let dt = (now - was) / 1000; was = now; if (away) { away = document.hidden; dt = Math.min(dt, 0.5); } let all = 0, known = true, fast = null;
+      for (const j of jobs) if (j.on) {
+        j.t += dt; j.seen.push([j.t, j.p]); const keep = Math.max(4, Math.min(45, j.t / 2)); while (j.seen.length > 2 && j.seen[1][0] <= j.t - keep) j.seen.shift(); j.rate = rateOf(j); if (j.rate && j.t > 2.5) { all += (1 - j.p) / j.rate; fast = j.rate * j.cost; } else known = false;
+        if (j.p !== j.was) { j.was = j.p; j.still = 0; } else if (!document.hidden) j.still += dt;
+        if (j.left && back && !document.hidden) { const since = (now - back) / 1000; if (j.still > (j.p > 0 && j.p < 0.995 ? 30 : 90) && since > 30) j.fail({ code: 'left' }); else if (since > 20 && j.still < 5) j.left = false; }
+      }
+      for (const j of jobs) if (!j.on) { const v = speed[j.kind] ?? fast; if (v) all += j.cost / v; else known = false; }
+      if (!known) shown = shown == null ? null : Math.max(0, shown - dt); else if (shown == null) shown = all; else { const d = all - shown, far = Math.abs(d) / Math.max(1, all); shown = Math.max(0, shown - dt + d * Math.min(1, dt * 2) * (far > 0.3 && Math.abs(d) > 8 ? 0.25 : far > 0.08 ? 0.06 : 0.02)); }
+      const s = shown == null ? 'กำลังคำนวณเวลา' : words(shown); for (const j of jobs) j.time.textContent = s; aside();
+    }
+    const others = h('p', { className: 'time' }); $('rest').append(others, stay()); // for the time the file on screen is done and others are not
+    const aside = () => { const busy = jobs.size > 0 && !!cur && ![...jobs].some(j => cur.jobs.includes(j)); $('rest').hidden = !busy; if (busy) others.textContent = shown == null ? 'กำลังคำนวณเวลา' : words(shown, true); };
+    const over = () => { if (jobs.size) return; clearInterval(timer); timer = 0; shown = null; sleep(); };
+    document.addEventListener('visibilitychange', () => { away = true; if (document.hidden) { for (const j of jobs) if (j.on) j.left = true; } else { back = performance.now(); for (const j of jobs) { j.seen = []; j.still = 0; } awake(); } note(); });
+    return {
+      // el: where the time goes. kind and cost: what sort of work this is, and how many seconds it usually takes
+      add(el, name, size, kind, cost) { const j = { time: el, name, size, kind, cost: Math.max(0.2, cost), p: 0, was: 0, still: 0, t: 0, seen: [], on: false, left: false, dead: false }; el.textContent = ''; jobs.add(j); if (!timer) { was = performance.now(); timer = setInterval(tick, 500); } awake(); note(); return j; },
+      move(j, p) { if (p < j.p - 0.02) j.seen = []; j.p = p; },
+      async run(j, job) { // a job that hangs after the page was left does not hold up the others
+        j.on = true; if (document.hidden) j.left = true; const stuck = new Promise((_, no) => { j.fail = e => { j.dead = true; no(e); }; });
+        try { const r = await Promise.race([job(), stuck]); if (j.t > 1) speed[j.kind] = j.cost / j.t; return r; } catch (e) { throw j.left && (!(e instanceof Engine.Problem) || ['transcode', 'no-decode', 'encode-size', 'crop-check', 'memory', 'codecs'].includes(e.code)) && e?.code !== 'cancelled' ? { code: 'left' } : e; }
+      },
+      end(j) { if (!jobs.delete(j)) return; j.on = false; j.time.textContent = ''; note(); over(); aside(); },
+      aside,
+      hold() { wants++; awake(); let on = true; return () => { if (on) { on = false; wants--; sleep(); } }; },
+      lost() { try { const l = JSON.parse(sessionStorage.getItem('work') || '[]'); sessionStorage.removeItem('work'); return Array.isArray(l) ? l.slice(0, 20) : []; } catch { return []; } }
+    };
+  })();
+
   /* ---------- saving: Claude's own save dialog on claude.ai, the share sheet or a download elsewhere ---------- */
   const inClaude = !!window.claude?.use;
   let saver = null; const saverReady = inClaude ? window.claude.use('downloads').then(d => { saver = d; }, () => { }) : Promise.resolve();
@@ -1967,27 +2020,28 @@ const Photo = (() => {
   // the share sheet reads the whole file into memory, so big files take the download way there: it copies piece by piece, into the Files app
   const SHARE_MAX = 250e6, onHome = apple && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
   async function save(list, say, btn) { // list: [{ blob, name, key }]
-    btn.disabled = true; say.className = 'say'; say.textContent = '';
+    btn.disabled = true; say.className = 'say'; say.textContent = ''; const all = list.reduce((s, f) => s + f.blob.size, 0), big = all > 100e6, note = stay(), free = big ? Work.hold() : null, done = () => { free?.(); note.remove(); }; let wait = 0; if (big) say.after(note);
     try {
       if (inClaude) {
         if (!saver) { say.textContent = 'รอสักครู่'; await saverReady; }
         if (!saver) throw { code: 'unavailable' };
         for (const f of list) { await saver.save({ filename: f.name, data: f.blob }); mark(f, { saved: 1 }); }
       } else {
-        const type = f => TYPE[f.name.split('.').pop()], total = list.reduce((s, f) => s + f.blob.size, 0), files = apple && total <= SHARE_MAX ? list.map(f => new File([f.blob], f.name, { type: type(f) })) : null; let shared = false;
+        const type = f => TYPE[f.name.split('.').pop()], files = apple && all <= SHARE_MAX ? list.map(f => new File([f.blob], f.name, { type: type(f) })) : null; let shared = false;
         if (files && navigator.canShare?.({ files })) try { await navigator.share({ files }); shared = true; for (const f of list) mark(f, { saved: 1 }); } catch (e) { if (e?.name === 'AbortError') throw e; }
         if (!shared) for (const f of list) { mark(f, { sent: Date.now() }); const u = URL.createObjectURL(f.blob.type === type(f) ? f.blob : f.blob.slice(0, f.blob.size, type(f))), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3600000); if (list.length > 1) await new Promise(r => setTimeout(r, 500)); }
+        if (!shared) wait = Math.max(10, all / 50e6) * 1000; // the browser copies the file by itself and does not tell when it is done
         if (!shared && apple) { say.textContent = 'ดูที่แอปไฟล์ ในโฟลเดอร์ดาวน์โหลด'; return true; }
       }
       say.textContent = 'ส่งไปบันทึกแล้ว'; return true;
     } catch (e) { say.className = 'say bad'; say.textContent = e?.name === 'AbortError' ? SAVE_ERR.declined : SAVE_ERR[e?.code] || 'บันทึกไม่ได้ เปิดในเบราว์เซอร์แทน'; }
-    finally { btn.disabled = false; }
+    finally { btn.disabled = false; (big && wait ? note : say).scrollIntoView({ block: 'nearest' }); if (wait) setTimeout(done, wait); else done(); }
   }
 
   /* ---------- finished files stay on this device until they are saved, so a reload brings them back ---------- */
   const mark = (f, v) => { if (f.key) Engine.Kept.set(f.key, v); };
   const small = cv => { try { return cv.width > 2 ? cv.toDataURL('image/jpeg', 0.7) : ''; } catch { return ''; } };
-  const KEEP_BIG = apple || /Android/.test(navigator.userAgent);
+  const KEEP_BIG = phone;
   async function remember(x, info, hooks) { // info: name, type, mode, r (shape), figs
     if (x.blob.size > SHARE_MAX && !KEEP_BIG && !x.disk) return null; // on a computer a second copy of a big file is only a burden
     try { const key = await Engine.hold(x, hooks); Engine.Kept.set(key, { ...info, size: x.blob.size, type: x.blob.type }); return key; } catch (e) { if (e?.code === 'cancelled') throw e; return null; }
@@ -1996,7 +2050,7 @@ const Photo = (() => {
     const c = newClip(m.name, m.size), u = URL.createObjectURL(m.blob), v = m.mode === 'photo' ? h('img', { src: u, alt: m.name }) : h(m.mode === 'sound' ? 'audio' : 'video', { controls: true, preload: 'metadata', src: u }), told = h('p', { className: 'say', aria: { live: 'polite' } }), type = m.name.split('.').pop().toUpperCase(), go = h('button', { type: 'button', className: 'main', textContent: 'บันทึก ' + (type === 'JPG' ? 'JPEG' : type) }), fresh = h('button', { type: 'button', textContent: 'เลือกไฟล์ใหม่' }), group = h('button', { type: 'button', hidden: true });
     if (m.mode === 'video') { v.setAttribute('playsinline', ''); if (m.pic) v.poster = m.pic; } if (m.pic) { const im = new Image(); im.onload = () => cover(c.pic, im); im.src = m.pic; }
     const box = h('div', { className: m.mode === 'sound' ? 'heard' : 'stage fin' }, v); if (m.r) box.style.setProperty('--r', m.r); c.urls.push(u); c.drops.push(m.drop); c.mark.textContent = '✓'; c.pause = () => v.pause?.(); c.done = { blob: m.blob, name: m.name, key: m.key }; c.file = () => c.done;
-    go.onclick = () => { c.pause(); save([c.done], told, go); }; fresh.onclick = () => $('file').click(); group.onclick = () => together(group, told); c.group = () => label(group);
+    go.onclick = () => { c.pause(); save([c.done], told, go); }; fresh.onclick = () => pickFor(null); group.onclick = () => together(group, told); c.group = () => label(group);
     c.el.append(h('div', { className: 'left' }, box), h('div', { className: 'side' }, h('dl', { className: 'figs', style: 'margin:0' }, ...(m.figs || []).map(([t, a, b]) => h('div', {}, h('dt', { textContent: t }), h('dd', {}, h('span', { textContent: a }), h('small', { textContent: b }))))), h('div', { className: 'does' }, go, told, h('div', { className: 'pair' }, fresh), group))); return c;
   }
 
@@ -2019,28 +2073,29 @@ const Photo = (() => {
   const inLine = job => { const p = chain.then(job); chain = p.catch(() => { }); return p; }; // heavy work runs one at a time
   function show(c) {
     if (cur && cur !== c) cur.pause?.(); cur = c; for (const k of clips) { k.el.hidden = k !== c; k.tile.setAttribute('aria-current', String(k === c)); }
-    $('start').hidden = clips.length > 0; $('work').hidden = !clips.length; $('clips').hidden = clips.length < 2; $('work').classList.toggle('has2', clips.length > 1); c?.redraw?.(); if (clips.length > 1) c.tile.scrollIntoView({ block: 'nearest', inline: 'nearest' }); all();
+    $('start').hidden = clips.length > 0; $('work').hidden = !clips.length; $('clips').hidden = clips.length < 2; $('work').classList.toggle('has2', clips.length > 1); c?.redraw?.(); Work.aside(); if (clips.length > 1) c.tile.scrollIntoView({ block: 'nearest', inline: 'nearest' }); all();
   }
-  function drop(c) { c.gone = true; c.pause?.(); c.urls.forEach(u => URL.revokeObjectURL(u)); c.drops.forEach(f => f()); c.el.remove(); c.tile.parentNode?.remove(); const i = clips.indexOf(c); clips.splice(i, 1); show(clips[Math.min(i, clips.length - 1)] || null); }
+  function drop(c) { c.gone = true; c.jobs.forEach(j => { if (!j.on) Work.end(j); }); c.pause?.(); c.urls.forEach(u => URL.revokeObjectURL(u)); c.drops.forEach(f => f()); c.el.remove(); c.tile.parentNode?.remove(); const i = clips.indexOf(c); clips.splice(i, 1); show(c === cur ? clips[Math.min(i, clips.length - 1)] || null : cur); }
   const all = () => clips.forEach(c => c.group?.());
 
   function newClip(name, size) {
-    const c = { id: ++count, name, size, urls: [], drops: [], gone: false, mark: h('span') }; c.pic = h('canvas', { width: 172, height: 116 }); c.tile = h('button', { type: 'button', className: 'tile', aria: { label: name } }, c.pic, c.mark); c.tile.onclick = () => show(c);
+    const c = { id: ++count, name, size, urls: [], drops: [], jobs: [], gone: false, mark: h('span') }; c.pic = h('canvas', { width: 172, height: 116 }); c.tile = h('button', { type: 'button', className: 'tile', aria: { label: name } }, c.pic, c.mark); c.tile.onclick = () => show(c);
     c.x = h('button', { type: 'button', className: 'x', aria: { label: 'เอา ' + name + ' ออก' } }, icon(CROSS)); c.x.onclick = () => drop(c); c.title = h('b', { textContent: name });
     c.el = h('article', { className: 'clip', hidden: true }, h('div', { className: 'name' }, c.title, c.x)); clips.push(c); $('views').append(c.el); $('clips').append(h('li', {}, c.tile)); return c;
   }
+  const halted = (box, again) => { const b = h('button', { type: 'button', className: 'main', textContent: 'เริ่มใหม่' }); b.onclick = again; box.classList.add('ask'); box.replaceChildren(h('p', { className: 'bad', textContent: LEFT }), b); };
   const ends = (name, ...list) => list.includes(name.match(/\.(\w+)$/)?.[1].toLowerCase());
   function add(files) {
     let first = null;
     for (const file of files) {
-      const c = newClip(file.name, file.size), bar = h('i'), text = h('p', { className: 'quiet', textContent: mb(file.size) }), box = h('div', { className: 'wait' }, h('div', { className: 'track' }, bar), text); c.el.append(box); first ??= c;
-      const begin = () => inLine(async () => {
-        if (c.gone) return;
-        try {
-          const hooks = { cancelled: () => c.gone, progress: p => { p = clamp(p, 0, 1); bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } }, base = file.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'file', src = { file, size: file.size }, kind = file.size ? await Photo.sniff(file) : null;
+      const c = newClip(file.name, file.size), bar = h('i'), text = h('p', { className: 'quiet', textContent: mb(file.size) }), time = h('p', { className: 'time late' }), box = h('div', { className: 'wait' }, h('div', { className: 'track' }, bar), text, time, stay()); c.el.append(box); first ??= c; const ext = (file.name.match(/\.(\w{2,5})$/)?.[1] || '').toLowerCase(), usual = /^(jpe?g|png|gif|webp|hei[cf]|avif|bmp|svg|ico)$/.test(ext) ? 0.7 : /^(dng|raf|nef|nrw|arw|sr2|cr[23w]|rw2|orf|pef|srw|x3f|3fr|iiq|tiff?|psd|jxl|jp2)$/.test(ext) ? 4 : 0.3 + file.size / 150e6; let job = null;
+      const begin = () => { job = Work.add(time, file.name, file.size, 'open ' + ext, usual); const mine = job, gone = () => c.gone || mine.dead; c.jobs.push(mine); return inLine(async () => {
+        if (c.gone) return Work.end(mine);
+        try { await Work.run(mine, async () => {
+          let most = 0; const hooks = { cancelled: gone, progress: p => { if (mine.dead) return; p = clamp(p, 0, 1); Work.move(mine, p); p = most = Math.max(most, p); bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } }, base = file.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'file', src = { file, size: file.size }, kind = file.size ? await Photo.sniff(file) : null;
           const ready = () => { box.remove(); c.mark.textContent = ''; }, back = () => show(cur && clips.includes(cur) ? cur : c);
-          if (kind) { const o = await Photo.open(file, kind, hooks); if (c.gone) return o.drop(); c.drops.push(o.drop); const est = await guessPhoto(o); if (c.gone) return; ready(); editor(c, 'photo', o, base, { ...src, est, same: kind === 'jpeg' ? 'jpeg' : kind === 'png' ? 'png' : null, named: kind === 'jpeg' ? ends(file.name, 'jpg', 'jpeg') : ends(file.name, 'png') }); return back(); }
-          const r = await Engine.open(file, hooks); if (c.gone) { r.outputs.forEach(o => o.drop?.()); r.sound?.drop(); return; }
+          if (kind) { const o = await Photo.open(file, kind, hooks); if (gone()) return o.drop(); c.drops.push(o.drop); const est = await guessPhoto(o); if (gone()) return; ready(); editor(c, 'photo', o, base, { ...src, est, same: kind === 'jpeg' ? 'jpeg' : kind === 'png' ? 'png' : null, named: kind === 'jpeg' ? ends(file.name, 'jpg', 'jpeg') : ends(file.name, 'png') }); return back(); }
+          const r = await Engine.open(file, hooks); if (gone()) { r.outputs.forEach(o => o.drop?.()); r.sound?.drop(); return; }
           if (r.sound) { const s = r.sound; c.drops.push(s.drop); ready(); const f = /^mov/.test(s.format) && s.codec === 'aac' ? 'm4a' : s.format === 'mp3' && s.codec === 'mp3' ? 'mp3' : s.format === 'flac' ? 'flac' : s.format === 'wav' && /^pcm/.test(s.codec) ? 'wav' : null; editor(c, 'sound', s, base, { ...src, same: f, named: ends(file.name, f) }); return back(); }
           for (const o of r.outputs) if (KEEP_BIG && !o.raw && !o.same && o.blob.size > SHARE_MAX) { const z = Engine.shown(o); c.key = await remember(o, { name: base + (r.outputs.length > 1 ? '_' + (r.outputs.indexOf(o) + 1) : '') + '.mp4', mode: 'video', opened: 1, r: z.w / z.h, figs: [['ความยาว', clock(o.seconds), ''], ['ภาพ', z.w + '×' + z.h, CODEC[o.codec]], ['ขนาดไฟล์', mb(o.blob.size), 'จาก ' + mb(file.size)]] }, hooks); }
           for (const o of r.outputs) if (o.raw && !(await Engine.canEncode(o)).ok) throw new Engine.Problem('no-decode', o.label || CODEC[o.codec]);
@@ -2049,8 +2104,9 @@ const Photo = (() => {
             const k = i ? newClip(file.name + ' · ' + (i + 1), o.blob.size) : c; if (many && !i) c.title.textContent += ' · 1'; if (o.drop) k.drops.push(o.drop); { const line = [...holds(o), note].filter(Boolean).join(' · '); if (line) k.el.append(h('p', { className: 'quiet note', textContent: line })); }
             editor(k, 'video', o, base + (many ? '_' + (i + 1) : ''), { file, same: named ? 'mp4' : null, named, size: many ? o.blob.size : file.size });
           }); back();
-        } catch (e) { if (c.gone) return; console.error(e); box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); c.mark.textContent = '!'; c.failed = true; all(); }
-      });
+        }); } catch (e) { if (c.gone) return; console.error(e); c.mark.textContent = '!'; c.failed = true; if (e?.code !== 'left') box.replaceChildren(h('p', { className: 'bad', textContent: explain(e) })); else { const parts = [...box.childNodes]; halted(box, () => { box.replaceChildren(...parts); bar.style.width = 0; text.textContent = mb(file.size); c.mark.textContent = ''; c.failed = false; begin(); }); } all(); }
+        finally { Work.end(mine); }
+      }); };
       if (onHome && file.size > SHARE_MAX) { // a page on the Home Screen can only save through the share sheet
         const go = h('a', { className: 'main', href: 'x-safari-' + location.href, textContent: 'เปิดใน Safari' }), stay = h('button', { type: 'button', textContent: 'ทำต่อที่นี่' }), ask = h('div', { className: 'wait ask' }, h('p', { textContent: 'ไฟล์ใหญ่บันทึกได้เฉพาะใน Safari' }), go, stay); box.replaceWith(ask); stay.onclick = () => { ask.replaceWith(box); begin(); };
       } else begin();
@@ -2165,7 +2221,7 @@ const Photo = (() => {
     const guess = (from, to, crop, limit = 0) => { const p = Engine.plan(o, { from, to, crop, limit }); return p.bitrate * p.secs / 8 + sound(from, to) + 3000; };
     const a0 = sound0 ? o : hasSound ? { rate: o.list[1].track.info.rate, ch: o.list[1].track.info.ch || 2 } : null, soundBytes = w => { const s = w.to - w.from, ch = Math.min(2, a0.ch), rate = Math.min(a0.rate, 48000), deep = o.lossless && o.bits > 16 ? 3 : 2; return w.out === 'wav' ? s * a0.rate * a0.ch * deep : w.out === 'flac' ? s * a0.rate * a0.ch * deep * 0.6 : (w.kbps ? Math.min(w.kbps, rate < 16000 ? 64 : rate < 32000 ? 160 : 320) / (ch === 1 ? 2 : 1) : o.kbps) * 125 * s + (o.cover?.length || 0); };
     const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean), to = OUTS[w.out][0]; if (photo || isSound()) return !w.make ? 'บันทึก ' + to : src.same === w.out ? (v.length ? v.join('และ') : 'ลดขนาด') : 'แปลงเป็น ' + to; return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
-    const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('p'), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, pct, h('div', { className: 'track' }, bar)), stop), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
+    const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('span'), time = h('span', { className: 'time late' }), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, h('p', {}, pct, time), h('div', { className: 'track' }, bar)), stop, stay()), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
     function refresh() {
       marks(); const w = wish(), was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
       if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = src.est[w.out] * f.w * f.h; put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
@@ -2180,21 +2236,21 @@ const Photo = (() => {
     c.pending = () => !c.done && !c.busy && c.ready && wish().make; c.file = () => { if (c.done) return c.done; const w = wish(); return !w.make && !(src.same === w.out && src.named) ? { blob: video0 ? o.blob : src.file, name: base + '.' + OUTS[w.out][1], key: video0 ? o.disk : null } : null; };
     main.onclick = () => { pause(); if (wish().make) run(); else save([c.file()], say, main); };
 
-    let halt = false; stop.onclick = () => { halt = true; pct.textContent = 'กำลังยกเลิก'; };
+    let halt = false; stop.onclick = () => { halt = true; time.textContent = ''; pct.textContent = 'กำลังยกเลิก'; };
     async function run() {
-      const w = wish(); halt = false; c.busy = true; c.el.classList.add('busy'); tools.inert = true; stage.inert = true; main.hidden = true; going.hidden = false; bar.style.width = '0'; pct.textContent = 'รอคิว'; say.textContent = ''; all(); if (going.getBoundingClientRect().bottom > innerHeight) going.scrollIntoView({ block: 'nearest' });
+      const w = wish(), sort = photo ? 'photo' : isSound() ? 'sound' : w.enc ? 'pictures' : 'cut', mine = Work.add(time, c.name, src.size, 'make ' + sort, photo ? 0.7 + o.w * o.h / 40e6 : sort === 'sound' ? (w.to - w.from) / 60 : sort === 'cut' ? 0.3 + src.size / 250e6 : 0.5 + (w.to - w.from) * o.fps * (() => { const p = Engine.plan(o, w); return p.w * p.h + o.w * o.h; })() / 500e6), gone = () => c.gone || halt || mine.dead; c.jobs.push(mine); let seen = false; halt = false; c.busy = true; c.el.classList.add('busy'); tools.inert = true; stage.inert = true; main.hidden = true; going.hidden = false; bar.style.width = '0'; pct.textContent = 'รอคิว'; say.textContent = ''; all(); if (going.getBoundingClientRect().bottom > innerHeight) going.scrollIntoView({ block: 'nearest' });
       try {
         await inLine(async () => {
-          if (c.gone || halt) return; pct.textContent = '0%'; let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
-          try {
-            const hooks = { cancelled: () => c.gone || halt, progress: (p, round) => { if (halt) return; bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }, shift = video0 && hasSound ? Math.max(0, (o.t0 - o.list[1].times.start) / 90000) : 0;
+          if (gone()) return; pct.textContent = '0%';
+          await Work.run(mine, async () => {
+            let most = 0, turn = 1; const hooks = { cancelled: gone, progress: (p, round = turn) => { if (gone()) return; if (round !== turn) { turn = round; most = 0; } Work.move(mine, p); p = most = Math.max(most, p); bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }, shift = video0 && hasSound ? Math.max(0, (o.t0 - o.list[1].times.start) / 90000) : 0;
             const x = photo ? await Photo.make(o, w, hooks) : isSound() ? await Engine.sound(sound0 ? o : { file: src.file, seconds: long + shift, kbps: 0, nth: o.list[1].track.nth }, { out: w.out, kbps: w.kbps, from: w.from + shift, to: w.cut ? w.to + shift : undefined }, hooks) : w.enc ? await Engine.make(o, w, hooks) : await Engine.cut(o, w.from, w.to, hooks);
-            if (c.gone || halt) { x.drop?.(); return; } const name = base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over || (photo && w.limit) ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.' + OUTS[w.out][1], figs2 = facts(x, w), z = figs2.z;
-            await remember(x, { name, mode: isSound() ? 'sound' : mode, r: z ? z.w / z.h : 0, figs: figs2.map(f => [f.t, f.v.textContent, f.s.textContent]), pic: small(c.pic) }, hooks); if (o.disk && x.disk) Engine.Kept.set(o.disk, null); if (c.gone) { x.drop?.(); return; } finished(x, w, name, figs2);
-          } finally { lock?.release?.().catch(() => { }); }
+            if (gone()) { x.drop?.(); return; } const name = base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over || (photo && w.limit) ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.' + OUTS[w.out][1], figs2 = facts(x, w), z = figs2.z;
+            await remember(x, { name, mode: isSound() ? 'sound' : mode, r: z ? z.w / z.h : 0, figs: figs2.map(f => [f.t, f.v.textContent, f.s.textContent]), pic: small(c.pic) }, hooks); if (o.disk && x.disk) Engine.Kept.set(o.disk, null); if (gone()) { x.drop?.(); return; } finished(x, w, name, figs2);
+          });
         }); c.busy = false; if (!c.done) refresh();
-      } catch (e) { c.busy = false; if (c.gone) return; if (halt) refresh(); else { console.error(e); refresh(); say.className = 'say bad'; say.textContent = explain(e); } }
-      finally { c.mark.textContent = c.done ? '✓' : ''; c.el.classList.remove('busy'); tools.inert = stage.inert = false; main.hidden = false; going.hidden = true; all(); }
+      } catch (e) { c.busy = false; if (c.gone) return; if (halt) refresh(); else { console.error(e); refresh(); say.className = 'say bad'; say.textContent = e?.code === 'left' ? LEFT : explain(e); if (e?.code === 'left') { main.textContent = 'เริ่มใหม่'; seen = true; } } }
+      finally { Work.end(mine); c.mark.textContent = c.done ? '✓' : ''; c.el.classList.remove('busy'); tools.inert = stage.inert = false; main.hidden = false; going.hidden = true; all(); if (seen && cur === c) say.scrollIntoView({ block: 'nearest' }); }
     }
 
     // the finished file takes the place of the editor; going back keeps every choice
@@ -2206,7 +2262,7 @@ const Photo = (() => {
       const u = URL.createObjectURL(x.blob), s = !photo && w.out !== 'mp4', z = F.z, v = photo ? h('img', { src: u, alt: name }) : h(s ? 'audio' : 'video', { controls: true, preload: 'metadata', src: u }); if (!photo) v.setAttribute('playsinline', ''); if (z && !photo && typeof VideoDecoder !== 'undefined') { const k = h('canvas'); Engine.still(x, 0, k, { fast: true }).then(r => { if (r) v.poster = k.toDataURL('image/jpeg', 0.8); }).catch(() => { }); } // phones show nothing until play is pressed
       const box2 = h('div', { className: s ? 'heard' : 'stage fin' }, v); if (z) box2.style.setProperty('--r', z.w / z.h); else if (o.cover && !stage.hidden) { const k = stage.cloneNode(true); box2.prepend(k); }
       const list = h('dl', { className: 'figs' }, ...F.map(f => f.el)), go = h('button', { type: 'button', className: 'main', textContent: 'บันทึก ' + OUTS[w.out][0] }), told = h('p', { className: 'say', aria: { live: 'polite' }, textContent: x.lostFrames > 0 ? 'ขาด ' + x.lostFrames + ' เฟรม' : '' }), back = h('button', { type: 'button', textContent: 'แก้ไขต่อ' }), fresh = h('button', { type: 'button', textContent: 'เลือกไฟล์ใหม่' }), group2 = h('button', { type: 'button', hidden: true }); list.style.margin = 0;
-      c.done = { blob: x.blob, name, key: x.disk }; go.onclick = () => save([c.done], told, go); fresh.onclick = () => $('file').click(); group2.onclick = () => together(group2, told);
+      c.done = { blob: x.blob, name, key: x.disk }; go.onclick = () => save([c.done], told, go); fresh.onclick = () => pickFor(null); group2.onclick = () => together(group2, told);
       left.hidden = side.hidden = true; const a = h('div', { className: 'left' }, box2), d = h('div', { className: 'side' }, list, h('div', { className: 'does' }, go, told, h('div', { className: 'pair' }, back, fresh), group2)); c.el.append(a, d); c.group2 = () => label(group2);
       const close = () => { v.pause?.(); URL.revokeObjectURL(u); x.drop?.(); }; c.drops.push(close);
       back.onclick = () => { close(); c.drops.splice(c.drops.indexOf(close), 1); a.remove(); d.remove(); c.done = null; c.group2 = null; c.mark.textContent = ''; left.hidden = side.hidden = false; c.pause = pause; refresh(); if (!photo) drawFilm(); };
@@ -2224,11 +2280,13 @@ const Photo = (() => {
   // every file at once: first make what still has to be made, then save them all
   async function together(btn, say) { const todo = clips.filter(k => k.pending?.()); if (todo.length) return void todo.forEach(k => k.run()); await save(clips.map(k => k.file?.()).filter(Boolean), say, btn); all(); }
 
+  let instead = null; const pickFor = c => { instead = c; $('file').click(); };
+  { const lost = Work.lost().map(([name, size]) => { const c = newClip(String(name), size), box = h('div', { className: 'wait' }); halted(box, () => pickFor(c)); c.el.append(box); c.mark.textContent = '!'; c.lost = c.failed = true; return c; }); if (lost.length) show(lost[0]); } // the phone threw the page away while it worked
   Engine.left().then(list => { if (!list.length) return; const made = list.map(revive); show(cur || made[0]); }).catch(() => { }); // what an earlier visit finished and nobody saved
 
   /* ---------- picking ---------- */
-  for (const k of ['pick', 'more', 'art']) $(k).onclick = () => $('file').click();
-  $('file').onchange = e => { add([...e.target.files]); e.target.value = ''; };
+  for (const k of ['pick', 'more', 'art']) $(k).onclick = () => pickFor(null);
+  $('file').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (!files.length) return; add(files); for (const c of clips.filter(c => c === instead || (c.lost && files.some(f => f.name === c.name && f.size === c.size)))) drop(c); instead = null; };
   const over = v => document.body.classList.toggle('over', v);
   addEventListener('dragover', e => { e.preventDefault(); over(true); }); addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   addEventListener('drop', e => { e.preventDefault(); over(false); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
