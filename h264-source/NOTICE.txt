@@ -1,0 +1,11 @@
+h264.wasm and h264.js
+
+This page draws cropped and converted pictures with OpenH264, Copyright (c) 2013, Cisco Systems, under the BSD 2-clause licence below.
+They are separate files that the page loads only when pictures have to be made again.
+
+OpenH264 2.4.1   BSD-2-Clause   https://github.com/cisco/openh264
+  Built from source, encoder only. This is not Cisco's own binary. Source used: the Ubuntu 24.04 source package "openh264" 2.4.1.
+  Two files were changed, see openh264.patch: one sum is worked out eight values at a time, and the number of a full picture can be set.
+
+How to build: Emscripten 3.1.6 (Ubuntu package "emscripten"). Unpack the source, apply openh264.patch with patch -p1, run build.sh with that folder
+as its argument. glue.cpp is the bridge to the library, worker.js is added to the end of h264.js. Both are offered under the same licence.

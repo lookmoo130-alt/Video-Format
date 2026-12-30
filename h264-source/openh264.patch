@@ -1,0 +1,76 @@
+--- a/codec/encoder/core/src/sample.cpp
++++ b/codec/encoder/core/src/sample.cpp
+@@ -44,8 +44,34 @@
+ #include "mc.h"
+ #include "cpu_core.h"
+ 
++
++#ifdef __wasm_simd128__
++#include <wasm_simd128.h>
++// two 4x4 blocks side by side: rows are transformed first, then columns, eight values at a time
++static inline v128_t WelsDiff8 (const uint8_t* a, const uint8_t* b) { return wasm_i16x8_sub (wasm_u16x8_load8x8 (a), wasm_u16x8_load8x8 (b)); }
++static inline v128_t WelsDiff4 (const uint8_t* a, const uint8_t* b) { return wasm_i16x8_sub (wasm_u16x8_extend_low_u8x16 (wasm_v128_load32_zero (a)), wasm_u16x8_extend_low_u8x16 (wasm_v128_load32_zero (b))); }
++static inline v128_t WelsSatdAbs (v128_t d0, v128_t d1, v128_t d2, v128_t d3) {
++  v128_t a = wasm_i16x8_add (d0, d2), b = wasm_i16x8_add (d1, d3), c = wasm_i16x8_sub (d0, d2), d = wasm_i16x8_sub (d1, d3);
++  d0 = wasm_i16x8_add (a, b); d1 = wasm_i16x8_add (c, d); d2 = wasm_i16x8_sub (c, d); d3 = wasm_i16x8_sub (a, b);
++  a = wasm_i16x8_shuffle (d0, d1, 0, 8, 1, 9, 4, 12, 5, 13); b = wasm_i16x8_shuffle (d0, d1, 2, 10, 3, 11, 6, 14, 7, 15); c = wasm_i16x8_shuffle (d2, d3, 0, 8, 1, 9, 4, 12, 5, 13); d = wasm_i16x8_shuffle (d2, d3, 2, 10, 3, 11, 6, 14, 7, 15);
++  d0 = wasm_i32x4_shuffle (a, c, 0, 4, 2, 6); d1 = wasm_i32x4_shuffle (a, c, 1, 5, 3, 7); d2 = wasm_i32x4_shuffle (b, d, 0, 4, 2, 6); d3 = wasm_i32x4_shuffle (b, d, 1, 5, 3, 7);
++  a = wasm_i16x8_add (d0, d2); b = wasm_i16x8_add (d1, d3); c = wasm_i16x8_sub (d0, d2); d = wasm_i16x8_sub (d1, d3);
++  d0 = wasm_i16x8_abs (wasm_i16x8_add (a, b)); d1 = wasm_i16x8_abs (wasm_i16x8_add (c, d)); d2 = wasm_i16x8_abs (wasm_i16x8_sub (c, d)); d3 = wasm_i16x8_abs (wasm_i16x8_sub (a, b));
++  return wasm_i32x4_extadd_pairwise_i16x8 (wasm_i16x8_add (wasm_i16x8_add (d0, d1), wasm_i16x8_add (d2, d3)));
++}
++static inline int32_t WelsSatd4x4Simd (const uint8_t* a, int32_t s, const uint8_t* b, int32_t t) {
++  v128_t v = WelsSatdAbs (WelsDiff4 (a, b), WelsDiff4 (a + s, b + t), WelsDiff4 (a + 2 * s, b + 2 * t), WelsDiff4 (a + 3 * s, b + 3 * t)); return (wasm_i32x4_extract_lane (v, 0) + wasm_i32x4_extract_lane (v, 1) + 1) >> 1;
++}
++static inline int32_t WelsSatd8x4Simd (const uint8_t* a, int32_t s, const uint8_t* b, int32_t t) {
++  v128_t v = WelsSatdAbs (WelsDiff8 (a, b), WelsDiff8 (a + s, b + t), WelsDiff8 (a + 2 * s, b + 2 * t), WelsDiff8 (a + 3 * s, b + 3 * t));
++  return ((wasm_i32x4_extract_lane (v, 0) + wasm_i32x4_extract_lane (v, 1) + 1) >> 1) + ((wasm_i32x4_extract_lane (v, 2) + wasm_i32x4_extract_lane (v, 3) + 1) >> 1);
++}
++#endif
+ namespace WelsEnc {
+ int32_t WelsSampleSatd4x4_c (uint8_t* pSample1, int32_t iStride1, uint8_t* pSample2, int32_t iStride2) {
++#ifdef __wasm_simd128__
++  return WelsSatd4x4Simd (pSample1, iStride1, pSample2, iStride2);
++#endif
+   int32_t iSatdSum = 0;
+   int32_t pSampleMix[4][4] = {{ 0 }};
+   int32_t iSample0, iSample1, iSample2, iSample3;
+@@ -97,6 +123,9 @@
+ }
+ 
+ int32_t WelsSampleSatd8x4_c (uint8_t* pSample1, int32_t iStride1, uint8_t* pSample2, int32_t iStride2) {
++#ifdef __wasm_simd128__
++  return WelsSatd8x4Simd (pSample1, iStride1, pSample2, iStride2);
++#endif
+   int32_t iSatdSum = 0;
+   iSatdSum += WelsSampleSatd4x4_c (pSample1,   iStride1, pSample2,   iStride2);
+   iSatdSum += WelsSampleSatd4x4_c (pSample1 + 4, iStride1, pSample2 + 4, iStride2);
+@@ -111,6 +140,9 @@
+ }
+ 
+ int32_t WelsSampleSatd8x8_c (uint8_t* pSample1, int32_t iStride1, uint8_t* pSample2, int32_t iStride2) {
++#ifdef __wasm_simd128__
++  return WelsSatd8x4Simd (pSample1, iStride1, pSample2, iStride2) + WelsSatd8x4Simd (pSample1 + 4 * iStride1, iStride1, pSample2 + 4 * iStride2, iStride2);
++#endif
+   int32_t iSatdSum = 0;
+ 
+   iSatdSum += WelsSampleSatd4x4_c (pSample1,                     iStride1, pSample2,                     iStride2);
+--- a/codec/encoder/core/src/svc_encode_slice.cpp
++++ b/codec/encoder/core/src/svc_encode_slice.cpp
+@@ -47,6 +47,7 @@
+ #include "decode_mb_aux.h"
+ #include "svc_mode_decision.h"
+ 
++int WelsIdrId = -1; // set by the caller when groups of pictures are made side by side: neighbours need different numbers
+ namespace WelsEnc {
+ //#define ENC_TRACE
+ 
+@@ -95,7 +96,7 @@
+   pCurSliceExt->bStoreRefBasePicFlag = false;
+ 
+   pCurSliceHeader->iFrameNum      = pParamInternal->iFrameNum;
+-  pCurSliceHeader->uiIdrPicId     = pParamInternal->uiIdrPicId;
++  pCurSliceHeader->uiIdrPicId     = WelsIdrId < 0 ? pParamInternal->uiIdrPicId : WelsIdrId;
+   pCurSliceHeader->iPicOrderCntLsb = pEncCtx->pEncPic->iFramePoc;      // 0
+ 
+   if (P_SLICE == pEncCtx->eSliceType) {

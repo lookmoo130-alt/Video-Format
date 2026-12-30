@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261227092542">
+<meta name="build" content="20261230122650">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -184,15 +184,15 @@ const Engine = (() => {
     let cl = 0, cr = 0, ct = 0, cb = 0;
     if (r.u(1)) { cl = r.ue(); cr = r.ue(); ct = r.ue(); cb = r.ue(); }
     const cx = chroma === 1 || chroma === 2 ? 2 : 1, cy = (chroma === 1 ? 2 : 1) * (2 - frameOnly);
-    let sar = null, fps = 0;
+    let sar = null, fps = 0, matrix = 2;
     if (r.u(1)) {
       if (r.u(1)) { const i = r.u(8); sar = i === 255 ? [r.u(16), r.u(16)] : SAR[i] || null; }
       if (r.u(1)) r.u(1);
-      if (r.u(1)) { r.u(4); if (r.u(1)) r.u(24); }
+      if (r.u(1)) { r.u(4); if (r.u(1)) { r.u(16); matrix = r.u(8); } }
       if (r.u(1)) { r.ue(); r.ue(); }
       if (r.u(1)) { const a = r.u(32), b = r.u(32); if (a && b) fps = b / a / 2; }
     }
-    return { fnBits, poc, pocBits, frameOnly, profile, compat, level, chroma, depth, depthC, sar, fps, w: w - cx * (cl + cr), h: hm * 16 * (2 - frameOnly) - cy * (ct + cb) };
+    return { matrix, fnBits, poc, pocBits, frameOnly, profile, compat, level, chroma, depth, depthC, sar, fps, w: w - cx * (cl + cr), h: hm * 16 * (2 - frameOnly) - cy * (ct + cb) };
   }
 
   function spsH265(nal) {
@@ -1097,7 +1097,7 @@ const Engine = (() => {
           }
         } catch (e) { if (e !== 0) throw e; for (const q of this.delay) q.fill(0); return null; }
         if (mode < 3) return pcm; // more than two channels are folded into left and right
-        const C = mode & 1 ? pcm[1] : null, L = pcm[0], R = pcm[mode & 1 ? 2 : 1], s = pcm.slice(mode & 1 ? 3 : 2), one = s.length === 1 ? slev * 0.7071 : slev, k = 1 / (1 + (C ? clev : 0) + (s.length ? one : 0)), l = new Float32Array(1536), r = new Float32Array(1536);
+        const C = mode & 1 ? pcm[1] : null, L = pcm[0], R = pcm[mode & 1 ? 2 : 1], s = pcm.slice(mode & 1 ? 3 : 2), one = s.length === 1 ? slev * 0.7071 : slev, k = 1, l = new Float32Array(1536), r = new Float32Array(1536);
         for (let i = 0; i < 1536; i++) { const m = C ? C[i] * clev : 0; l[i] = k * (L[i] + m + (s[0] ? s[0][i] * one : 0)); r[i] = k * (R[i] + m + (s.length ? (s[1] || s[0])[i] * one : 0)); } return [l, r];
       }
       allocate(t, start, end, S, fs, cpl, lfe) {
@@ -1128,6 +1128,16 @@ const Engine = (() => {
     const get = f.endsWith('law') ? p => law(d[p]) : f[0] === 'u' ? p => (d[p] - 128) / 128 : f[0] === 'f' ? (w === 8 ? p => v.getFloat64(p, le) : p => v.getFloat32(p, le)) : w === 1 ? p => v.getInt8(p) / 128 : w === 2 ? p => v.getInt16(p, le) / 32768 : w === 3 ? p => (le ? (d[p] | (d[p + 1] << 8) | (v.getInt8(p + 2) << 16)) : ((v.getInt8(p) << 16) | (d[p + 1] << 8) | d[p + 2])) / 8388608 : p => v.getInt32(p, le) / 2147483648;
     for (let i = 0, p = 0; i < n; i++) for (let c = 0; c < ch; c++, p += w) out[c][i] = get(p);
     return out;
+  }
+  // keeps the peaks of mixed sound under the top: looks 5 ms ahead and turns only that moment down
+  class Limiter {
+    constructor(rate, ch, top = 0.89) { this.n = Math.round(rate * 0.005); this.top = top; this.up = 1 - Math.exp(-1 / (rate * 0.12)); this.env = 1; this.hold = Array.from({ length: ch }, () => new Float32Array(0)); this.past = new Float32Array(this.n).fill(1); this.sum = this.n; this.k = 0; }
+    push(b, last) {
+      const L = this.n, x = this.hold.map((h, c) => { const o = new Float32Array(h.length + (b ? b[c].length : 0) + (last ? L : 0)); o.set(h); if (b) o.set(b[c], h.length); return o; }), n = Math.max(0, x[0].length - L), need = new Float32Array(x[0].length); for (let i = 0; i < need.length; i++) { let p = 0; for (const y of x) { const v = Math.abs(y[i]); if (v > p) p = v; } need[i] = p > this.top ? this.top / p : 1; }
+      const out = x.map(() => new Float32Array(n)), q = new Int32Array(need.length); let a = 0, z = 0; for (let i = 0; i < Math.min(L, need.length); i++) { while (z > a && need[q[z - 1]] >= need[i]) z--; q[z++] = i; }
+      for (let i = 0; i < n; i++) { const j = i + L; if (j < need.length) { while (z > a && need[q[z - 1]] >= need[j]) z--; q[z++] = j; } while (q[a] < i) a++; const m = need[q[a]]; this.env = m < this.env ? m : this.env + (m - this.env) * this.up; this.sum += this.env - this.past[this.k]; this.past[this.k] = this.env; this.k = (this.k + 1) % L; const g = Math.min(need[i], this.sum / L); for (let c = 0; c < x.length; c++) out[c][i] = x[c][i] * g; }
+      this.hold = x.map(y => y.slice(n)); return out;
+    }
   }
   // changes the sample rate with a windowed sinc, piece by piece
   class Resample {
@@ -1195,17 +1205,17 @@ const Engine = (() => {
   async function madeAac(o, x, { cancelled = () => false, progress = () => { } } = {}, soft, all) {
     const t = x.track, P = shows(o, x), R = new Reader(x.blob ?? o.blob), base = x.base ?? o.base; let dconf = null, conf = null;
     const dolby = t.codec === 'ac-3' ? new Dolby() : null; let own = null; if (!t.pcm && !dolby) { if (typeof AudioDecoder !== 'undefined' && !soft && !t.soft && !(APPLE && t.info.ch > 2)) for (const c of soundConfigs(t)) try { if ((await AudioDecoder.isConfigSupported(c)).supported) { dconf = c; break; } } catch { } if (!dconf) { own = softSound(t); if (!own) return null; dconf = { soft: own, a: t.info.rate, b: t.info.ch || 2 }; } }
-    const ch = Math.min(2, Math.max(1, t.info.ch || 2)), bitrate = (all.kbps || (ch === 1 ? 96 : 192)) * 1000, wish = t.info.rate, has = !soft && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined'; let slow = false;
+    const ch = Math.min(2, Math.max(1, t.info.ch || 2)), bitrate = (all.kbps || (ch === 1 ? 128 : 256)) * 1000, wish = t.info.rate, has = !soft && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined'; let slow = false;
     if (has) for (const rate of new Set([...(wish >= 32000 && wish <= 48000 ? [wish] : []), 48000, 44100])) { const c = { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, bitrate }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) { conf = c; break; } } catch { } }
     if (!conf) { slow = true; conf = { codec: 'mp4a.40.2', sampleRate: [48000, 44100, 32000].includes(wish) ? wish : 48000, numberOfChannels: ch, bitrate }; } all.soft = slow && (!!own || !!t.pcm || !!dolby); const chunk = c => own ? c : new EncodedAudioChunk(c);
     const per = 1024, skip = slow ? 1024 : await delayOf(conf); const rate = conf.sampleRate, store = new Store(), out = { kind: 'audio', codec: 'aac', info: { rate, ch }, size: [], key: [], bytes: 0 }, at = []; if (o.blob.size > DISK_FROM) await store.useDisk(); let failed = null, asc = null;
     const enc = new (slow ? SoftAac : AudioEncoder)({ error: e => { failed ??= e; }, output: (c, m) => { asc ??= bytesOf(m?.decoderConfig?.description); const b = new Uint8Array(c.byteLength); c.copyTo(b); at.push(store.size); store.put(b); out.size.push(b.length); out.key.push(true); out.bytes += b.length; } }); enc.configure(conf);
     const begin = Math.max(0, P[0]); const loud = { e: 0, at: 0 }; let rs = null, inRate = 0, inPos = 0, wait = [], waiting = 0, sent = 0;
     const emit = last => { while (waiting >= 8192 || (last && waiting)) { const n = Math.min(8192, waiting), d = new Float32Array(n * ch); let k = 0; while (k < n) { const b = wait[0], m = Math.min(n - k, b[0].length); for (let c = 0; c < ch; c++) d.set(b[c].subarray(0, m), c * n + k); if (m === b[0].length) wait.shift(); else wait[0] = b.map(y => y.subarray(m)); k += m; } waiting -= n; { let e = 0; for (let i = 0; i < d.length; i += 3) e += d[i] * d[i]; e /= d.length / 3; if (e > loud.e) { loud.e = e; loud.at = sent; } } if (slow) enc.encode({ data: d, numberOfFrames: n }); else { const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(sent * 1e6 / rate), data: d }); enc.encode(a); a.close(); } sent += n; } };
-    const queue = b => { if (b[0].length) { wait.push(b); waiting += b[0].length; emit(false); } };
+    const lim = (t.info.ch || 2) > 2 && ch === 2 ? new Limiter(rate, ch) : null, queue = (b, end) => { if (lim) b = lim.push(b, end); if (b[0].length) { wait.push(b); waiting += b[0].length; emit(false); } };
     const feed = (planes, hz, when) => { // `when` in 90 kHz ticks; gaps become silence so sound stays with the picture
       if (!inRate) { inRate = hz; if (hz !== rate) rs = new Resample(hz, rate, ch); }
-      let b = planes; if (planes.length > ch) { const [l, r, c, , sl, sr] = planes, n = l.length; b = ch === 1 ? [l.map((v, i) => { let s = 0; for (const q of planes) s += q[i]; return s / planes.length; })] : [l.map((v, i) => 0.6 * v + 0.42 * (c ? c[i] : 0) + 0.42 * (sl ? sl[i] : 0)), r.map((v, i) => 0.6 * v + 0.42 * (c ? c[i] : 0) + 0.42 * ((sr || sl) ? (sr || sl)[i] : 0))]; if (planes.length < 3) b = [l, r]; } else if (planes.length < ch) b = [planes[0], planes[0]];
+      let b = planes; if (planes.length > ch) { const [l, r, c, , sl, sr] = planes, n = l.length; b = ch === 1 ? [l.map((v, i) => { let s = 0; for (const q of planes) s += q[i]; return s / planes.length; })] : [l.map((v, i) => v + 0.7071 * ((c ? c[i] : 0) + (sl ? sl[i] : 0))), r.map((v, i) => v + 0.7071 * ((c ? c[i] : 0) + ((sr || sl) ? (sr || sl)[i] : 0)))]; if (planes.length < 3) b = [l, r]; } else if (planes.length < ch) b = [planes[0], planes[0]];
       const off = when === when ? Math.round((when - begin) * inRate / HZ) - inPos : 0, slack = inRate * 0.03; if (off > slack) { if (off > inRate * 7200) throw new Error('sound times'); for (let left = off; left > 0;) { const n = Math.min(left, 65536), z = Array.from({ length: ch }, () => new Float32Array(n)); left -= n; inPos += n; queue(rs ? rs.push(z) : z); } } else if (off < -slack || (inPos === 0 && off < 0)) { const cutN = Math.min(b[0].length, -off); b = b.map(y => y.subarray(cutN)); if (!b[0].length) return; }
       inPos += b[0].length; queue(rs ? rs.push(b) : b);
     };
@@ -1218,7 +1228,7 @@ const Engine = (() => {
         for (let since = Date.now(), was = -1; !failed && ((dec && dec.decodeQueueSize > (own ? 256 : 32)) || enc.encodeQueueSize > 32);) { const now = (dec?.decodeQueueSize || 0) + enc.encodeQueueSize; if (now !== was) { was = now; since = Date.now(); } if (Date.now() - since > (own || slow ? 60000 : STALL)) throw new Error('stalled'); await new Promise(r => setTimeout(r, 2)); }
         if (failed) throw failed; if (cancelled()) throw new Problem('cancelled'); if (!(i % 200)) { progress(i / n); await store.io; }
       }
-      if (dec) await (own ? dec.flush() : soon(dec.flush())); if (rs) queue(rs.push(null, true)); emit(true); /* silence pushes the last real sound out of the encoder */ const real = sent, z = Array.from({ length: ch }, () => new Float32Array(skip + 3 * per)); wait.push(z); waiting += z[0].length; emit(true); await (slow ? enc.flush() : soon(enc.flush())); if (failed) throw failed; if (!out.size.length) return null; await store.close();
+      if (dec) await (own ? dec.flush() : soon(dec.flush())); if (rs) queue(rs.push(null, true), true); else if (lim) queue(Array.from({ length: ch }, () => new Float32Array(0)), true); emit(true); /* silence pushes the last real sound out of the encoder */ const real = sent, z = Array.from({ length: ch }, () => new Float32Array(skip + 3 * per)); wait.push(z); waiting += z[0].length; emit(true); await (slow ? enc.flush() : soon(enc.flush())); if (failed) throw failed; if (!out.size.length) return null; await store.close();
       out.info.asc = goodAsc(asc, rate, ch); if (!(await heardBack(out, at, store, loud, skip, real))) throw new Error('silent');
       const total = out.size.length * per; return { track: out, at, blob: new Blob(store.parts), base: 0, drop: () => store.drop(), times: { scale: rate, dur: new Array(out.size.length).fill(per), ctts: null, start: begin + o.t0, skip, length: Math.min(real, total - skip) * HZ / rate, total } };
     } catch (e) { store.drop(); if (e?.code === 'cancelled' || e?.code === 'space') throw e; console.warn('sound', e); return null; }
@@ -1421,26 +1431,48 @@ const Engine = (() => {
   const cutBytes = (o, from, to) => range(o, from, to).reduce((s, x) => s + x.track.bytes + x.track.size.length * 14, 2000 + Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ));
 
   /* ---------- re-encoding with the device's own decoder and encoder ---------- */
-  const LEVELS = [[31, 3600, 108000], [40, 8192, 245760], [42, 8704, 522240], [50, 22080, 589824], [51, 36864, 983040], [52, 36864, 2073600], [62, 139264, 16711680]];
+  const LEVELS = [[31, 3600, 108000, 17.5e6], [40, 8192, 245760, 25e6], [41, 8192, 245760, 62.5e6], [42, 8704, 522240, 62.5e6], [50, 22080, 589824, 168e6], [51, 36864, 983040, 300e6], [52, 36864, 2073600, 300e6], [62, 139264, 16711680, 1e9]]; // pictures of 16 by 16 blocks, blocks a second, bits a second
   const even = v => Math.max(16, Math.round(v / 2) * 2);
   // crop is given on the picture as shown, 0 to 1; a turned phone clip is stored lying down
   function cropBox(o, c) {
-    const { x, y, w, h } = c || { x: 0, y: 0, w: 1, h: 1 }, r = { 0: [x, y, w, h], 90: [y, 1 - x - w, h, w], 180: [1 - x - w, 1 - y - h, w, h], 270: [1 - y - h, x, h, w] }[o.rot || 0];
-    return { x: r[0] * o.w, y: r[1] * o.h, w: r[2] * o.w, h: r[3] * o.h };
+    if (!c) return { x: 0, y: 0, w: o.w & ~1, h: o.h & ~1 }; const { x, y, w, h } = c, r = { 0: [x, y, w, h], 90: [y, 1 - x - w, h, w], 180: [1 - x - w, 1 - y - h, w, h], 270: [1 - y - h, x, h, w] }[o.rot || 0];
+    // whole pixels, in twos because colour is stored once for every two: then nothing has to be blended
+    const span = (at, len, all) => { const top = all & ~1, a = Math.max(0, Math.min(top - 16, Math.round(at * all / 2) * 2)); return [a, Math.max(Math.min(16, top), Math.min(top - a, Math.round((at + len) * all / 2) * 2 - a))]; }, [x0, w0] = span(r[0], r[2], o.w), [y0, h0] = span(r[1], r[3], o.h); return { x: x0, y: y0, w: w0, h: h0 };
   }
-  function plan(o, { from = 0, to = o.seconds, crop = null, limit = 0, rate = 0 } = {}) {
+  function plan(o, { from = 0, to = o.seconds, crop = null, limit = 0, rate = 0, coarse = false } = {}) {
     if (limit) o = lean(o);
-    const secs = Math.max(0.1, to - from), box = cropBox(o, crop), fps = Math.max(1, Math.min(240, rateOf(o).fps || o.fps)), v = o.list[0], src = v.track.bytes * 8 / (v.times.total / v.times.scale);
-    const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, good = Math.min(60e6, Math.max(src * share * ({ h265: 2, vp9: 2.2, av1: 2.4 }[o.codec] || 1.15), box.w * box.h * fps * 0.1, 1e6));
+    const secs = Math.max(0.1, to - from), box = cropBox(o, crop), fps = Math.max(1, Math.min(240, (rateOf(o).fps || o.fps) * ((o.weave || o.list[0].track.weave) === 2 ? 2 : 1))), v = o.list[0], src = v.track.bytes * 8 / (v.times.total / v.times.scale);
+    const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, area = box.w * box.h * fps, like = src * share * ({ h265: 1.7, vp9: 1.8, av1: 2 }[o.codec] || 1), good = Math.min(120e6, limit ? Math.max(like * 1.2, area * 0.1, 1e6) : Math.max(like * 2.5, area * 0.35, 2e6));
     let thin = 0, sound = o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, secs / Math.max(0.1, x.times.length / HZ)) + 8 * secs * x.times.scale / 1024, 0);
     if (limit && o.list.length > 2 && sound > limit * 0.3) { const k = o.list.length - 1, kbps = Math.max(48, Math.min(192, Math.floor(limit * 0.3 * 8 / secs / k / 1000))), least = k * secs * (kbps * 125 + 400); if (least < sound * 0.9) { thin = kbps; sound = least; } } // several sounds must not leave the pictures without room
     const room = limit ? (limit * 0.95 - sound - Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ) - 20000 - 16 * secs * fps) * 8 / secs : Infinity;
+    if (!rate && !coarse && !Soft.noPen && box.w * box.h <= 9437184 && Math.min(box.w, box.h) >= 16 && area * secs <= 1.2e11 && !(room < area * 0.25)) { // drawn as finely as an eye can tell, unless that would grow out of all proportion
+      const each = v.track.tried?.[key(box)] ?? v.track.tried?.last ?? Math.min(2, 0.9 * (like / area / 0.25) ** 0.4), cap = limit ? room * 0.97 : Math.min(Math.max(like * 4, area * 0.35), Math.max(1.6e10, src * secs * 2.5) / secs), worst = limit ? 30 : 18, q = Math.max(FINE, Math.min(worst, FINE + Math.log(each * area / cap) / -Math.log(STEP)));
+      return { secs, box, fps, bitrate: Math.round(each * area * STEP ** (q - FINE)), thin, w: box.w, h: box.h, small: false, poor: false, tight: q > 18, fine: { cap: cap * secs, worst, each: each * box.w * box.h } };
+    }
     const bitrate = Math.round(rate || Math.min(good, room)); let scale = 1;
     if (limit && bitrate < good) for (const side of [Infinity, 1440, 1080, 720, 540, 480, 360]) { const s = Math.min(1, side / Math.min(box.w, box.h)); scale = s; if (bitrate / (box.w * box.h * s * s * fps) >= 0.045) break; }
     return { secs, box, fps, bitrate, thin, w: even(box.w * scale), h: even(box.h * scale), small: room < 120000, poor: bitrate / (box.w * box.h * scale * scale * fps) < 0.03, tight: bitrate < good };
   }
-  const configs = p => { const mb = Math.ceil(p.w / 16) * Math.ceil(p.h / 16), level = LEVELS.find(l => mb <= l[1] && mb * p.fps <= l[2])?.[0] ?? 62; return ['6400', '4d00', '42e0'].map(k => ({ codec: 'avc1.' + k + hex(level), width: p.w, height: p.h, framerate: p.fps, bitrate: p.bitrate, avc: { format: 'avc' }, latencyMode: 'quality' })); };
-  const decoderConfig = o => { const t = o.list[0].track; return o.soft ? { soft: o.soft, a: o.w, b: o.h } : COPY.includes(t.codec) ? { codec: codecString(t), codedWidth: o.w, codedHeight: o.h, description: confOf(t) } : { codec: t.name, codedWidth: o.w, codedHeight: o.h }; };
+  const configs = p => { const mb = Math.ceil(p.w / 16) * Math.ceil(p.h / 16), level = LEVELS.find(l => mb <= l[1] && mb * p.fps <= l[2] && p.bitrate <= l[3])?.[0] ?? 62; return ['6400', '4d00', '42e0'].map(k => ({ codec: 'avc1.' + k + hex(level), width: p.w, height: p.h, framerate: p.fps, bitrate: p.bitrate, avc: { format: 'avc' }, latencyMode: 'quality' })); };
+  const key = b => [b.x, b.y, b.w, b.h].join();
+  // draws a few pictures of the clip to learn how much room this part of it takes; the page asks for it to tell the size beforehand
+  async function probe(o, w = {}) {
+    const t = o.list[0].track; let p = plan(o, w); if (!p.fine || t.tried?.[key(p.box)]) return false; const x = await woven(o); p = plan(o, w); if (!p.fine) return false;
+    const v = x.list[0], times = times90(x), { from = 0, to = o.seconds } = w, l = await Soft.line('h264'), cutter = new Cutter(p.box, p.w, p.h), group = Math.min(60, p.fps * 2); let sum = 0, n = 0;
+    try {
+      if ((await l.call('open', { w: p.w, h: p.h, fps: p.fps, qp: FINE, color: [1, 1, 1], full: false })).bad) return false; const seen = new Set();
+      for (const part of [0.15, 0.5, 0.85]) {
+        const at = lastKey(v, times, (from + (to - from) * part) * HZ); if (seen.has(at)) continue; seen.add(at); const got = []; let failed = null, jobs = Promise.resolve();
+        const dec = videoDecoder(x, { error: e => { failed ??= e; }, output: f => { if (got.length < 6 && f.visibleRect?.width >= (o.w & ~1) && /^(I420|NV12)$/.test(f.format || '')) { const i = got.push(0) - 1; jobs = jobs.then(async () => { got[i] = (await cutter.planes(f)).data; }).catch(e => { failed ??= e; }).finally(() => f.close()); } else f.close(); } });
+        try { dec.configure(decoderConfig(x, true)); for (let i = at; i < Math.min(times.length, at + 12) && !failed; i++) dec.decode(new EncodedVideoChunk({ type: v.track.key[i] ? 'key' : 'delta', timestamp: i, data: await read(o.blob, o.base + v.at[i], o.base + v.at[i] + v.track.size[i]) })); await dec.flush(); await jobs; } catch { } finally { if (dec.state !== 'closed') dec.close(); }
+        const z = []; for (let k = 0; k < got.length && got[k]; k++) z.push((await l.call('picture', { data: got[k], ms: k * 33, key: !k, no: 0 })).data.length); if (z.length < 3) continue; const later = z.slice(1).reduce((a, b) => a + b, 0) / (z.length - 1); sum += (z[0] + later * (group - 1)) / group * 8 / (p.w * p.h); n++;
+      }
+    } finally { l.end(); }
+    if (!n) return false; t.tried = { ...t.tried, last: sum / n, [key(p.box)]: sum / n }; return true;
+  }
+  const stepOf = o => Math.round(1e6 / (rateOf(o).fps || o.fps) / 2); // microseconds from one half of an interlaced picture to the other
+  const decoderConfig = (o, whole) => { const t = o.list[0].track; return o.soft ? { soft: o.weave === 1 || (whole && o.weave) ? { ...o.soft, weave: o.weave, tff: o.tff, step: stepOf(o) } : o.soft, a: o.w, b: o.h } : COPY.includes(t.codec) ? { codec: codecString(t), codedWidth: o.w, codedHeight: o.h, description: confOf(t) } : { codec: t.name, codedWidth: o.w, codedHeight: o.h }; };
   // the picture as people see it: turned, and with wide pixels stretched
   const shown = o => { const r = o.list[0].track.info.sar, w = Math.round(o.w * (r && r[0] && r[1] ? r[0] / r[1] : 1)); return (o.rot || 0) % 180 ? { w: o.h, h: w } : { w, h: o.h }; };
 
@@ -1470,8 +1502,35 @@ const Engine = (() => {
   /* Cutting the picture. Safari ignores the source rectangle when drawImage() is given a video frame and squeezes the whole
      picture in, so way 0 lays out the whole frame and lets the canvas edge cut it, and way 1 crops from a full-size canvas. */
   let way = 0, spare = null;
+  /* The pixels of a frame as they are stored, cut and made smaller without a canvas in between: no change of colour, and a crop alone changes nothing at all */
+  function weights(n, m, k, shift) { // where each of m new samples lies among n old ones, `k` old ones apart; Lanczos with three lobes
+    const wide = 3 * Math.max(1, k), taps = Math.ceil(wide) * 2 + 1, at = new Int32Array(m * taps), w = new Float32Array(m * taps), lob = x => { x = Math.abs(x); if (x < 1e-6) return 1; if (x >= 3) return 0; const p = Math.PI * x; return 3 * Math.sin(p) * Math.sin(p / 3) / (p * p); };
+    for (let i = 0; i < m; i++) { const c = (i + 0.5 + shift) * k - 0.5 - shift, a = Math.floor(c) - Math.ceil(wide) + 1; let sum = 0; for (let t = 0; t < taps; t++) { const j = a + t, v = lob((j - c) / Math.max(1, k)); at[i * taps + t] = Math.max(0, Math.min(n - 1, j)); w[i * taps + t] = v; sum += v; } for (let t = 0; t < taps; t++) w[i * taps + t] /= sum; } return { taps, at, w };
+  }
+  class Cutter {
+    constructor(box, w, h) { Object.assign(this, { box, w, h }); if (w !== box.w || h !== box.h) { const kx = box.w / w, ky = box.h / h; this.plans = [[weights(box.w, w, kx, 0), weights(box.h, h, ky, 0)], [weights(box.w / 2, w / 2, kx, -0.25), weights(box.h / 2, h / 2, ky, 0)]]; } } // colour sits a quarter of a sample to the left
+    resize(src, sw, sh, dst, to, dw, dh, [X, Y]) {
+      const mid = this.mid?.length >= dw * sh ? this.mid : this.mid = new Float32Array(dw * sh), { taps: n, at, w } = X, { taps: m, at: ay, w: wy } = Y;
+      for (let y = 0; y < sh; y++) for (let x = 0, q = 0, o = y * sw, d = y * dw; x < dw; x++) { let v = 0; for (let t = 0; t < n; t++, q++) v += src[o + at[q]] * w[q]; mid[d + x] = v; }
+      const row = new Float32Array(dw); for (let y = 0; y < dh; y++) { row.fill(0.5); for (let t = 0; t < m; t++) { const k = wy[y * m + t], o = ay[y * m + t] * dw; if (k) for (let x = 0; x < dw; x++) row[x] += mid[o + x] * k; } for (let x = 0, d = to + y * dw; x < dw; x++) { const v = row[x]; dst[d + x] = v < 0 ? 0 : v > 255 ? 255 : v; } }
+    }
+    // the samples of one frame as I420: { data, w, h, space }
+    async planes(f, space) {
+      const { box: { x, y, w: bw, h: bh }, w, h } = this, r = f.visibleRect, rect = { x: r.x + x, y: r.y + y, width: bw, height: bh }, n = f.allocationSize({ rect }), raw = new Uint8Array(n), layout = await f.copyTo(raw, { rect }), cs = f.colorSpace, colorSpace = space || { primaries: cs.primaries ?? undefined, transfer: cs.transfer ?? undefined, matrix: cs.matrix ?? undefined, fullRange: cs.fullRange ?? undefined };
+      const cw = bw / 2, ch = bh / 2, two = f.format === 'NV12', tight = !two && layout[0].offset === 0 && layout[0].stride === bw && layout[1].offset === bw * bh && layout[1].stride === cw && layout[2].offset === bw * bh * 5 / 4 && layout[2].stride === cw; if (!this.plans && tight && n === bw * bh * 3 / 2) return { data: raw, w, h, space: colorSpace };
+      const flat = (k, cw, ch, step, from, o, q) => { const { offset, stride } = layout[k]; for (let j = 0; j < ch; j++) { let p = offset + j * stride + from; if (step === 1) { o.set(raw.subarray(p, p + cw), q); q += cw; } else for (const e = q + cw; q < e; p += 2) o[q++] = raw[p]; } }, all = new Uint8Array(bw * bh * 3 / 2), a = bw * bh, b = a * 5 / 4;
+      flat(0, bw, bh, 1, 0, all, 0); flat(1, cw, ch, two ? 2 : 1, 0, all, a); flat(two ? 1 : 2, cw, ch, two ? 2 : 1, two ? 1 : 0, all, b); if (!this.plans) return { data: all, w, h, space: colorSpace }; const out = new Uint8Array(w * h * 3 / 2), A = w * h;
+      this.resize(all, bw, bh, out, 0, w, h, this.plans[0]); this.resize(all.subarray(a, b), cw, ch, out, A, w / 2, h / 2, this.plans[1]); this.resize(all.subarray(b), cw, ch, out, A * 5 / 4, w / 2, h / 2, this.plans[1]); return { data: out, w, h, space: colorSpace };
+    }
+    static frame({ data, w, h, space }, us) { return new VideoFrame(data, { format: 'I420', codedWidth: w, codedHeight: h, timestamp: us, colorSpace: space }); }
+    static drawn(g, w, h) { // the same from a canvas, for frames that do not show their samples
+      const d = g.getImageData(0, 0, w, h).data, data = new Uint8Array(w * h * 3 / 2), A = w * h; for (let i = 0, q = 0; i < A; i++, q += 4) data[i] = 16.5 + d[q] * 0.18259 + d[q + 1] * 0.61423 + d[q + 2] * 0.06201;
+      for (let y = 0, k = 0; y < h; y += 2) for (let x = 0; x < w; x += 2, k++) { const p = (y * w + x) * 4, q = p + w * 4, m = x ? 4 : 0, r = 2 * (d[p] + d[q]) + d[p - m] + d[q - m] + d[p + 4] + d[q + 4], gr = 2 * (d[p + 1] + d[q + 1]) + d[p + 1 - m] + d[q + 1 - m] + d[p + 5] + d[q + 5], b = 2 * (d[p + 2] + d[q + 2]) + d[p + 2 - m] + d[q + 2 - m] + d[p + 6] + d[q + 6]; data[A + k] = 128.5 + (-0.10064 * r - 0.33857 * gr + 0.43922 * b) / 8; data[A * 5 / 4 + k] = 128.5 + (0.43922 * r - 0.39894 * gr - 0.04027 * b) / 8; }
+      return { data, w, h, space: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } };
+    }
+  }
   function paint(g, f, o, c, w, h) {
-    if (way === 0) return g.drawImage(f, -c.x * w / c.w, -c.y * h / c.h, o.w * w / c.w, o.h * h / c.h);
+    if (way < 2) return g.drawImage(f, -c.x * w / c.w, -c.y * h / c.h, o.w * w / c.w, o.h * h / c.h);
     if (!spare || spare.canvas.width !== o.w || spare.canvas.height !== o.h) spare = new OffscreenCanvas(o.w, o.h).getContext('2d', { alpha: false });
     spare.drawImage(f, 0, 0, o.w, o.h); g.drawImage(spare.canvas, c.x, c.y, c.w, c.h, 0, 0, w, h);
   }
@@ -1498,12 +1557,34 @@ const Engine = (() => {
   async function canEncode(o) {
     if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return { ok: false, why: 'browser' };
     if (!o.soft) { let ok = false; if (!(o.codec === 'h265' && o.depth > 10)) try { ok = (await VideoDecoder.isConfigSupported(decoderConfig(o))).supported; } catch { } /* 12 bits: browsers say yes and then give up */ if (!ok) { o.soft = softVideo(o); if (!o.soft) return { ok: false, why: 'decode' }; } }
-    const p = plan(o); if (await pickConfig(p) || await pickConfig({ ...p, w: even(p.w / 2), h: even(p.h / 2) })) return { ok: true };
+    const p = plan(o); if (p.fine) return { ok: true }; if (await pickConfig(p) || await pickConfig({ ...p, w: even(p.w / 2), h: even(p.h / 2) })) return { ok: true };
     return { ok: false, why: 'encode' };
+  }
+
+  // does the clip hold two moments in every picture, and which half comes first? weave: 1 no, 2 yes
+  const readSps = t => { const c = confOf(t), n = c?.length > 8 ? (c[6] << 8) | c[7] : 0; try { return n ? t.sps ??= spsH264(c.subarray(8, 8 + n)) : null; } catch { return null; } };
+  async function woven(o) {
+    const v = o.list[0], t = v.track, soft = o.soft || (o.codec === 'h264' && readSps(t)?.frameOnly === 0 ? softVideo(o) : null); if (!soft || !/^(mpeg[124]video|mpeg4|h264|vc1|wmv3|dvvideo|cavs|prores|utvideo|huffyuv|ffvhuff|mjpeg|rawvideo|dnxhd)$/.test(soft.dec)) return o;
+    if (t.weave === undefined) try {
+      const p = shows(o, v), deck = await Soft.deck(), sum = { one: 0, two: 0, top: 0, low: 0, moved: 0 }; let flagged = 0;
+      for (const part of [0.1, 0.35, 0.6, 0.85]) {
+        const n = p.length, near = Math.floor(n * part), key = lastKey(v, p, p[near]), end = Math.min(n, Math.max(near, key) + 8), from = Math.max(key, end - 60), r = await deck.call('decoder', { ...soft, a: o.w, b: o.h, weave: 1 }); if (r.bad) return o; const got = [];
+        try { for (let i = from; i < end; i += 4) { const list = []; for (let k = i; k < Math.min(end, i + 4); k++) list.push({ data: await read(o.blob, o.base + v.at[k], o.base + v.at[k] + t.size[k]), pts: p[k], key: t.key[k] }); const { out } = await deck.call('decode', { h: r.h, list, end: i + 4 >= end }); got.push(...out); if (got.length > 6) got.splice(0, got.length - 6); } } finally { deck.call('free', { h: r.h }).catch(() => { }); }
+        for (let k = 1; k < got.length; k++) { const A = got[k - 1], B = got[k], w = A.w, d = A.data, e = B.data; if (B.w !== w || B.h !== A.h) continue; if (B.woven) flagged++;
+          for (let y = 2; y + 3 < A.h; y++) for (let x = y % 3, q = y * w + x; x < w; x += 3, q += 3) { const c = e[q]; if (Math.abs(c - d[q]) < 12) continue; sum.moved++; const u = c - e[q - w], l = c - e[q + w]; if (u * l > 100 && Math.abs(u - l) < 12) sum.one++; const u2 = c - e[q - 2 * w], l2 = c - e[q + 2 * w]; if (u2 * l2 > 100 && Math.abs(u2 - l2) < 12) sum.two++; const gap = Math.abs(d[q] - ((e[q - w] + e[q + w]) >> 1)); if (y & 1) sum.top += gap; else sum.low += gap; } }
+      }
+      const comb = sum.one > sum.two * 1.3 && sum.one > 200; t.weave = !flagged ? 0 : comb || sum.moved < 2000 ? 2 : 1; t.tff = comb ? sum.top < sum.low : soft.dec !== 'dvvideo'; t.sum = sum; // the lower lines of one picture lie closer to the upper lines of the next when the upper half came first
+    } catch (e) { if (e?.code === 'codecs') return o; console.warn('weave', e); t.weave = 0; }
+    return t.weave ? { ...o, soft, weave: t.weave, tff: t.tff } : o;
   }
 
   // a picture that is missing is made again another way: with the module's decoder, or without the chip that encodes
   async function make(o, opt, hooks) {
+    // more than 8 bits, HDR and interlaced clips are read by the module, which does the same on every device; without it the browser does what it can
+    const own = o; if (!o.soft && (o.depth > 8 || o.codec === 'h264') && softVideo(o)) { if (o.depth > 8) o = { ...o, soft: softVideo(o) }; } o = await woven(o);
+    if (o !== own && !own.soft) try { return await makeWell(o, opt, hooks); } catch (e) { if (e?.code !== 'codecs') throw e; o = own; } return makeWell(o, opt, hooks);
+  }
+  async function makeWell(o, opt, hooks) {
     let one; try { one = await makeOnce(o, opt, hooks); } catch (e) { const soft = e?.code === 'transcode' && !o.soft && softVideo(o); if (!soft) throw e; console.warn('again', e); try { one = await makeOnce(o = { ...o, soft }, opt, hooks); } catch (x) { throw x?.code === 'cancelled' || x?.code === 'space' ? x : e; } } if (!one.lostFrames) return one; // a damaged spot can close the browser's decoder
     const again = async (o, opt) => { try { return await makeOnce(o, opt, hooks); } catch (e) { if (['cancelled', 'space'].includes(e?.code)) { one.drop?.(); throw e; } console.warn('again', e); return null; } }, better = (a, b) => { if (!b) return a; const [x, y] = b.lostFrames < a.lostFrames ? [b, a] : [a, b]; y.drop?.(); return x; }; let r = one;
     if (r.unmade > 0) r = better(r, await again(o, { ...opt, plain: true })); if (r.unmade > 0) { r.drop?.(); throw new Problem('transcode', 'frames'); }
@@ -1512,16 +1593,24 @@ const Engine = (() => {
   async function makeOnce(o, opt, hooks) {
     if (opt.limit) o = lean(o);
     for (; ;) {
-      const r = await search(o, opt, hooks || {});
-      try { await verify(r); return r; } catch (e) { r.drop?.(); if (!(e instanceof Problem) || way) throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); way = 1; }
+      let r; try { r = await search(o, opt, hooks || {}); } catch (e) { if (e?.code !== 'pixels' || way) throw e; way = 1; continue; }
+      try { await verify(r); return r; } catch (e) { r.drop?.(); if (!(e instanceof Problem) || way > 1) throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); way++; }
     }
   }
   async function search(o, opt, { progress = () => { }, cancelled = () => false } = {}) {
-    const limit = opt.limit || 0; let p = plan(o, opt), best = null, high = 0, src = o; const thin = []; if (limit && p.small) throw new Problem('limit-small');
+    const limit = opt.limit || 0; try { await probe(o, opt); } catch (e) { console.warn('probe', e); } let p = plan(o, opt), best = null, high = 0, src = o; const thin = []; if (limit && p.small) throw new Problem('limit-small');
     try {
       if (p.thin) {
         const { from = 0, to = o.seconds } = opt, part = range(o, from, to).slice(1); for (const x of part) { const made = await toAac(o, { ...x, times: { ...x.times, start: x.times.start + o.t0 } }, { cancelled, progress: v => progress((thin.length + v) / part.length * 0.1, 1) }, p.thin); if (!made) throw new Problem('limit-small'); thin.push(made); } src = { ...o, list: [o.list[0], ...thin] };
       }
+      let keep = null, each = p.fine?.each, cap = p.fine?.cap; // the encoder this page brings along; the browser's own when it cannot run or the limit leaves too little room
+      for (let turn = 0; p.fine && turn < (limit ? 3 : 1); turn++) {
+        try {
+          const r = await encodeOnce(src, opt, p, { width: p.w, height: p.h, framerate: p.fps, ...p.fine, each, cap }, { limit, cancelled, progress: v => progress(thin.length && !turn ? 0.1 + v * 0.9 : v, turn + 1) }), good = !r.over && (!limit || r.blob.size <= limit), out = { ...r, rate: p.bitrate, rounds: turn + 1, shrunk: false, poor: false }; each = r.each;
+          if (!good) { if (!r.over) r.drop?.(); if (keep) return keep; cap *= 0.92; continue; } if (keep && keep.blob.size >= r.blob.size) { r.drop?.(); return keep; } keep?.drop?.(); keep = out; if (!limit || r.coarsest <= FINE || r.blob.size > limit * 0.88) return keep; // what this round showed lets the next one use the room better
+        } catch (e) { if (e?.code !== 'pen') { keep?.drop?.(); throw e; } console.warn('pen', e); Soft.noPen = true; break; }
+      } if (keep) return keep;
+      if (p.fine) p = plan(o, { ...opt, rate: plan(o, { ...opt, coarse: true }).bitrate });
       for (let round = 1; round <= 6; round++) {
         let config = (opt.plain && await pickConfig(p, true)) || await pickConfig(p), shrunk = false;
         for (const side of [2160, 1440, 1080, 720]) if (!config && Math.min(p.w, p.h) > side) { const s = side / Math.min(p.w, p.h); p = { ...p, w: even(p.w * s), h: even(p.h * s) }; config = await pickConfig(p); shrunk = true; }
@@ -1543,46 +1632,44 @@ const Engine = (() => {
     throw new Problem('limit-small');
   }
 
-  async function encodeOnce(o, { from = 0, to = o.seconds }, plan, config, { limit, progress, cancelled }) { // every picture of the range has to come out again
+  async function encodeOnce(o, { from = 0, to = o.seconds }, plan, config, { limit, progress, cancelled }) { const pen = config.cap > 0; // every picture of the range has to come out again
     let hidden = 0;
     const v = o.list[0], p = shows(o, v), a = from * HZ - 1, b = Math.min(to * HZ, v.times.start - o.t0 + v.times.length + 1), first = runUp(o, v, p, from * HZ); let last = first, want = 0;
     for (let i = first; i < p.length; i++) if (p[i] < b) { last = i; if (p[i] >= a) want++; }
     if (!want) throw new Problem('no-video');
-    let origin = Infinity; for (let i = first; i <= last; i++) origin = Math.min(origin, p[i]);
-    const store = new Store(), byTime = new Map(), whole = plan.box.w === o.w && plan.box.h === o.h, sar = v.track.info.sar;
-    const vt = { kind: 'video', codec: 'h264', size: [], key: [], pts: [], dts: [], noDts: true, step: HZ / Math.max(0.1, o.fps), bytes: 0, info: { w: config.width, h: config.height, rot: o.rot || 0, sar } }, vAt = [];
+    let origin = Infinity; for (let i = first; i <= last; i++) origin = Math.min(origin, p[i]); const twice = o.weave === 2, step = stepOf(o), later = step * 0.09; if (twice) for (let i = first; i <= last; i++) if (p[i] + later >= a && p[i] + later < b) want++; // two pictures from each
+    const store = new Store(), byTime = new Map(), sps = v.track.codec === 'h264' && !o.soft ? readSps(v.track) : null, guess = sps?.matrix === 2 && !(sps.h >= 720) ? { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } : null, cutter = new Cutter(plan.box, config.width, config.height), sar = v.track.info.sar;
+    const vt = { kind: 'video', codec: 'h264', size: [], key: [], pts: [], dts: [], noDts: true, step: HZ / Math.max(0.1, plan.fps), bytes: 0, info: { w: config.width, h: config.height, rot: o.rot || 0, sar } }, vAt = [];
     const sounds = o.list.slice(1).map(x => { const q = shows(o, x), ids = []; for (let i = 0; i < q.length; i++) if (q[i] >= a && q[i] < to * HZ) ids.push(i); return { x, q, ids, n: 0, at: [] }; }).filter(s => s.ids.length);
     if (o.blob.size > DISK_FROM) await store.useDisk();
     let failed = null, got = 0, keyed = -Infinity, out = [], canvas = null, g = null; const refs = [], middle = Math.floor(want / 2);
-    const enc = new VideoEncoder({
+    const enc = new (pen ? Pen : VideoEncoder)({
       error: e => { failed ??= e; }, output: (c, meta) => {
         const d = meta?.decoderConfig?.description; if (d) vt.conf ??= new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
         const bytes = new Uint8Array(c.byteLength); c.copyTo(bytes); out.push({ bytes, pts: byTime.get(c.timestamp) ?? origin + c.timestamp * 0.09, key: c.type === 'key' });
       }
     });
-    enc.configure(config);
+    enc.configure(pen ? { ...config, count: want } : config); const room = enc.room || 6, put = (x, us, keyFrame) => { if (pen) return enc.encode({ data: x.data, us, color: picks(x.space), full: !!x.space?.fullRange }); const n = Cutter.frame(x, us); enc.encode(n, { keyFrame }); n.close(); };
     const dec = videoDecoder(o, {
       error: e => { failed ??= e; }, output: f => {
         const us = f.timestamp, t = byTime.get(us);
         if (failed || t < a || t >= b) return f.close();
-        got++;
+        got++; let kept = false;
         try {
-          const keyFrame = us - keyed >= 2e6; if (keyFrame) keyed = us;
-          if (got === 1 || got === middle + 1) refs.push({ t, ...reference(f, o, plan.box) });
-          const r = f.visibleRect, plain = whole && r && r.width === config.width && r.height === config.height && v.track.info.depth <= 8;
-          if (plain) enc.encode(f, { keyFrame });
-          else {
-            canvas ??= new OffscreenCanvas(config.width, config.height); g ??= canvas.getContext('2d', { alpha: false }); g.imageSmoothingQuality = 'high';
-            const c = plan.box, w = config.width, h = config.height; paint(g, f, o, c, w, h);
+          const keyFrame = us - keyed >= 2e6; if (keyFrame) keyed = us; const r = f.visibleRect, fits = r && r.width >= (o.w & ~1) && r.height >= (o.h & ~1) && r.width <= o.w && r.height <= o.h, eight = /^(I420|NV12)$/.test(f.format || '');
+          const mark = got === 1 || got === middle + 1, dull = guess && fits && eight && !way; if (mark && !dull) refs.push({ t, ...reference(f, o, plan.box) });
+          if (fits && eight && !way) { kept = true; busy++; turn = turn.then(async () => { try { if (failed) return; if (mark && dull) { const W = o.w & ~1, H = o.h & ~1, n = Cutter.frame(await new Cutter({ x: 0, y: 0, w: W, h: H }, W, H).planes(f, guess), us); refs.push({ t, ...reference(n, o, plan.box) }); n.close(); } put(await cutter.planes(f, guess), us, keyFrame); } catch (e) { failed ??= way ? e : new Problem('pixels', String(e)); } finally { busy--; f.close(); } }); }
+          else { // a frame that does not show its pixels goes over a canvas
+            canvas ??= new OffscreenCanvas(config.width, config.height); g ??= canvas.getContext('2d', { alpha: false, willReadFrequently: pen }); const c = plan.box, w = config.width, h = config.height; g.imageSmoothingQuality = 'high'; g.imageSmoothingEnabled = w !== c.w || h !== c.h; paint(g, f, o, c, w, h);
             if (got === 1) { // check the very first picture before spending time on the rest
-              if (wrong(refs[0], mapOf(g, 0, 0, w, h)) && !way) { way = 1; paint(g, f, o, c, w, h); }
+              if (wrong(refs[0], mapOf(g, 0, 0, w, h)) && way < 2) { way = 2; paint(g, f, o, c, w, h); }
               if (wrong(refs[0], mapOf(g, 0, 0, w, h))) throw new Problem('crop-check');
             }
-            const n = new VideoFrame(canvas, { timestamp: us }); enc.encode(n, { keyFrame }); n.close();
+            if (pen) put(Cutter.drawn(g, w, h), us); else { const n = new VideoFrame(canvas, { timestamp: us }); enc.encode(n, { keyFrame }); n.close(); }
           }
-        } catch (e) { failed ??= e; } finally { f.close(); }
+        } catch (e) { failed ??= e; } finally { if (!kept) f.close(); }
       }
-    });
+    }); let busy = 0, turn = Promise.resolve();
     const soundUntil = async t => {
       for (const s of sounds) while (s.n < s.ids.length && s.q[s.ids[s.n]] <= t) {
         const i = s.ids[s.n], z = s.x.track.size; let k = i; while (s.n + k - i + 1 < s.ids.length && s.x.at[k + 1] === s.x.at[k] + z[k] && k - i < 63) k++;
@@ -1596,22 +1683,22 @@ const Engine = (() => {
     };
     const check = () => { if (failed) throw failed; if (cancelled()) throw new Problem('cancelled'); };
     try {
-      dec.configure(decoderConfig(o));
+      dec.configure(decoderConfig(o, true));
       for (let i = first; i <= last;) {
         const z = v.track.size; let k = i; while (k < last && v.at[k + 1] >= v.at[k] && v.at[k + 1] + z[k + 1] - v.at[i] < 5e6) k++;
         const buf = await read(o.blob, o.base + v.at[i], o.base + v.at[k] + z[k]), zero0 = v.at[i];
         for (; i <= k; i++) {
-          const us = Math.round((p[i] - origin) / 0.09), q = v.at[i] - zero0; byTime.set(us, p[i]); if (p[i] >= a && p[i] < b && ((o.codec === 'vp8' && !(buf[q] >> 4 & 1)) || (o.soft && z[i] <= 10) || (i > first && p[i] < p[first]))) hidden++; // not meant to be seen, a repeat of the one before, or a picture that leans on ones before the file begins
+          const us = Math.round((p[i] - origin) / 0.09), q = v.at[i] - zero0; byTime.set(us, p[i]); if (twice) byTime.set(us + step, p[i] + later); if (p[i] >= a && p[i] < b && ((o.codec === 'vp8' && !(buf[q] >> 4 & 1)) || (o.soft && z[i] <= 10) || (i > first && p[i] < p[first]))) hidden += twice ? 2 : 1; // not meant to be seen, a repeat of the one before, or a picture that leans on ones before the file begins
           dec.decode(new EncodedVideoChunk({ type: v.track.key[i] ? 'key' : 'delta', timestamp: us, data: buf.subarray(v.at[i] - zero0, v.at[i] - zero0 + z[i]) }));
-          while (!failed && (dec.decodeQueueSize > 6 || enc.encodeQueueSize > 6)) { check(); await new Promise(r => setTimeout(r, 2)); }
-          check(); if (out.length > 20) await drain(); if (!(i % 5)) progress(got / want);
-          if (limit && store.size > limit) { store.drop(); return { over: store.size / Math.max(0.05, vt.size.length / want) }; } // no use finishing a file that is already too big
+          while (!failed && (dec.decodeQueueSize > 6 || enc.encodeQueueSize > room || busy > 3)) { check(); await new Promise(r => setTimeout(r, 2)); }
+          check(); if (out.length > 20) await drain(); if (!(i % 5)) progress((got - (pen ? enc.encodeQueueSize : 0)) / want);
+          if (limit && store.size > limit) { store.drop(); return { over: store.size / Math.max(0.05, vt.size.length / want), each: enc.each1 }; } // no use finishing a file that is already too big
         }
       }
-      await dec.flush(); await enc.flush(); check(); await drain(true); if (!vt.size.length) throw new Problem('no-video'); await store.close();
+      await dec.flush(); await turn; check(); const eye = pen && setInterval(() => progress((got - enc.encodeQueueSize) / want), 300); try { await enc.flush(); } finally { clearInterval(eye); } check(); await drain(true); if (!vt.size.length) throw new Problem('no-video'); if (pen) vt.conf = enc.head(); await store.close();
       const cutSound = s => { const m = s.x.times, k = HZ / m.scale, i = s.ids[0], all = i === 0 && s.q[0] <= 0, dur = s.ids.map(j => m.dur[j]), total = dur.reduce((x, y) => x + y, 0); return { track: { ...s.x.track, size: s.ids.map(j => s.x.track.size[j]), key: s.ids.map(() => true) }, at: s.at, times: { scale: m.scale, dur, ctts: null, start: all ? Math.max(0, m.start - o.t0) : s.q[i], skip: all ? m.skip : 0, length: Math.min(m.length, all ? (total - m.skip) * k : total * k), total } }; };
       const list = [{ track: vt, times: videoTimes(vt), at: vAt }, ...sounds.map(cutSound)], made = writeMp4(list, store, undefined, null, Subs.moved(o.subs, o.t0)); await readable(made.blob);
-      return { ...made, refs, drop: () => store.drop(), list, codec: 'h264', w: config.width, h: config.height, depth: 8, rot: o.rot || 0, frames: vt.size.length, lostFrames: Math.max(0, want - hidden - vt.size.length), fps: o.fps, audio: list.length > 1 ? o.audio : null, unmade: got - vt.size.length };
+      return { ...made, refs, drop: () => store.drop(), list, codec: 'h264', w: config.width, h: config.height, depth: 8, rot: o.rot || 0, frames: vt.size.length, lostFrames: Math.max(0, want - hidden - vt.size.length), fps: plan.fps, weave: 0, soft: null, raw: false, audio: list.length > 1 ? o.audio : null, unmade: got - vt.size.length, each: enc.each1, coarsest: enc.coarsest };
     } catch (e) { store.drop(); throw e instanceof Problem ? e : new Problem('transcode', String(e?.message || e)); }
     finally { for (const c of [dec, enc]) if (c.state !== 'closed') c.close(); }
   }
@@ -1628,7 +1715,7 @@ const Engine = (() => {
       return this.kits[name] ??= (async () => {
         const v = document.querySelector('meta[name=build]')?.content, get = async n => { const r = await fetch(n + (v ? '?v=' + v : '')); if (!r.ok) throw new Error(n + ' ' + r.status); return r; };
         const [js, wasm] = await Promise.all([get(name + '.js').then(r => r.text()), get(name + '.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))]);
-        return { url: URL.createObjectURL(new Blob([js], { type: 'text/javascript' })), wasm };
+        return { url: URL.createObjectURL(new Blob([js, name === 'codecs' ? '\n' + Limiter : ''], { type: 'text/javascript' })), wasm };
       })().catch(e => { this.kits[name] = null; throw new Problem('codecs', String(e?.message || e)); });
     },
     async line(name) { const k = await this.load(name), l = new Line(new Worker(k.url)); await l.call('init', { wasm: k.wasm }); return l; },
@@ -1637,16 +1724,15 @@ const Engine = (() => {
   // the calls of VideoDecoder and AudioDecoder, answered by the module
   class SoftDecoder {
     constructor({ output, error }) { this.out = output; this.err = error; this.state = 'unconfigured'; this.decodeQueueSize = 0; this.todo = []; }
-    configure({ soft, a, b }) { this.state = 'configured'; this.soft = soft; this.line = Soft.deck().then(async d => { const r = await d.call('decoder', { ...soft, a, b, rgba: soft.odd }); if (r.bad) throw new Problem('no-decode', soft.dec); this.d = d; this.h = r.h; }); this.line.catch(e => this.fail(e)); }
+    configure({ soft, a, b }) { this.state = 'configured'; this.soft = soft; this.line = Soft.deck().then(async d => { const r = await d.call('decoder', { ...soft, a, b, rgba: false }); if (r.bad) throw new Problem('no-decode', soft.dec); this.d = d; this.h = r.h; }); this.line.catch(e => this.fail(e)); }
     fail(e) { if (this.state === 'closed' || this.failed) return; this.failed = e; this.err(e); }
     decode(c) { let data = c.data; if (!data) { data = new Uint8Array(c.byteLength); c.copyTo(data); } if (this.soft.inTurn) (this.turns ||= []).push(c.timestamp); this.todo.push({ data, pts: c.timestamp, key: c.type === 'key' }); this.decodeQueueSize++; this.line = this.line.then(() => this.go()); this.line.catch(e => this.fail(e)); }
     async go(end) {
       if (this.state === 'closed') return; const list = this.todo.splice(0, this.soft.sound ? 64 : 4); if (!list.length && !end) return; const r = await this.d.call('decode', { h: this.h, list, end: !!end && !this.todo.length }); this.decodeQueueSize -= list.length;
-      for (const f of r.out) { if (this.state === 'closed') return; if (this.turns) { if (!this.turns.length) continue; f.pts = this.turns.shift(); } this.out(f.rate ? { numberOfFrames: f.n, numberOfChannels: f.ch, sampleRate: f.rate, timestamp: f.pts, copyTo: (to, { planeIndex: k }) => to.set(new Float32Array(f.data.buffer, k * f.n * 4, f.n)), close() { } } : this.frame(f)); }
+      for (const f of r.out) { if (this.state === 'closed') return; if (f.half) f.pts = this.last + this.soft.step; else { if (this.turns) { if (!this.turns.length) continue; f.pts = this.turns.shift(); } this.last = f.pts; } this.out(f.rate ? { numberOfFrames: f.n, numberOfChannels: f.ch, sampleRate: f.rate, timestamp: f.pts, copyTo: (to, { planeIndex: k }) => to.set(new Float32Array(f.data.buffer, k * f.n * 4, f.n)), close() { } } : this.frame(f)); }
       if (end && this.todo.length) return this.go(end);
     }
     frame(f) {
-      if (this.soft.odd) return new VideoFrame(f.data, { format: 'RGBA', codedWidth: f.w, codedHeight: f.h, timestamp: f.pts });
       const hd = f.matrix === 1 || (f.matrix === 2 && f.h >= 720), space = f.matrix === 9 ? { primaries: 'bt2020', transfer: 'bt709', matrix: 'bt2020-ncl' } : hd ? { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709' } : { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m' };
       return new VideoFrame(f.data, { format: 'I420', codedWidth: f.w, codedHeight: f.h, timestamp: f.pts, colorSpace: { ...space, fullRange: false } });
     }
@@ -1661,6 +1747,38 @@ const Engine = (() => {
     async go(data, n, end) { const r = await this.l.call('encode', { data, n, end }); if (n) this.encodeQueueSize--; for (let i = 0, p = 0; i < r.sizes.length; i += 2) { const b = r.out.subarray(p, p += r.sizes[i]); this.out({ byteLength: b.length, copyTo: to => to.set(b) }, { decoderConfig: { description: this.head } }); } }
     flush() { return this.line = this.line.then(() => this.go(new Float32Array(0), 0, 'yes')); }
     close() { this.state = 'closed'; this.l?.end(); }
+  }
+  /* The calls of VideoEncoder, answered by OpenH264 (h264.wasm). Browsers' own encoders stop getting sharper at some point, whatever bitrate they are given;
+     this one is told how fine to draw (its quantizer), and does the same on every device. Groups of pictures that lean only on each other are made side by side. */
+  const FINE = 8, STEP = 0.86, GROUP = navigator.maxTouchPoints > 1 ? 1.2e8 : 2e8, LANES = navigator.maxTouchPoints > 1 ? 3 : 4; // quantizer that leaves nothing to see; what one step more leaves of the size; bytes of pictures waiting at once, less on a phone
+  const CODES = { bt709: [1, 1, 1], bt470bg: [5, 5, 5], smpte170m: [6, 6, 6], bt2020: [9, 0, 0], smpte432: [12, 0, 0], linear: [0, 8, 0], 'iec61966-2-1': [0, 13, 0], pq: [0, 16, 0], hlg: [0, 18, 0], 'bt2020-ncl': [0, 0, 9], rgb: [0, 0, 0] };
+  const picks = c => [CODES[c?.primaries]?.[0] || 2, CODES[c?.transfer]?.[1] || 2, CODES[c?.matrix]?.[2] || 2];
+  const nalsOf = d => { const at = [], n = d.length; for (let i = 0; i + 2 < n; i++) if (d[i + 2] > 1) i += 2; else if (!d[i] && !d[i + 1] && d[i + 2] === 1) { at.push(i); i += 2; } return at.map((a, k) => { let e = k + 1 < at.length ? at[k + 1] : n; while (e > a + 3 && !d[e - 1]) e--; return d.subarray(a + 3, e); }); }; // a picture's last byte is never zero
+  class Pen {
+    constructor({ output, error }) { this.out = output; this.err = error; this.state = 'unconfigured'; this.encodeQueueSize = 0; this.n = 0; this.cost = 0; this.known = 0; this.spent = 0; this.peak = 0; this.tail = Promise.resolve(); }
+    configure({ width: w, height: h, framerate, count, cap, worst, each }) { // count: pictures to come; cap: bits they may take together; each: what one is thought to take; worst: the coarsest quantizer allowed
+      Object.assign(this, { w, h, fps: framerate, count, cap, worst, each, state: 'configured', q: null }); const hold = Math.max(4, Math.floor(GROUP / (w * h * 1.5))); let l = Math.max(1, Math.min(LANES, (navigator.hardwareConcurrency || 2) - 1)), g = Math.max(12, Math.round(framerate * 2));
+      while (l > 1 && ((l - 1) * 12 > hold || count < l * 12)) l--; if (l > 1) g = Math.max(12, Math.min(g, Math.floor(hold / (l - 1)), Math.ceil(count / l))); this.group = g; this.room = l > 1 ? (l - 1) * g + 4 : Math.min(8, hold);
+      this.lanes = Array.from({ length: l }, () => ({ line: Soft.line('h264').then(x => { if (this.state === 'closed') x.end(); return x; }), q: null })); for (const x of this.lanes) x.line.catch(e => this.fail(e));
+    }
+    get each1() { return this.known ? this.cost / this.known : this.each; }
+    fail(e) { if (this.state === 'closed' || this.failed) return; this.failed = true; this.err(new Problem('pen', String(e?.code || '') + ' ' + String(e?.info || e?.message || e))); }
+    choose() { // how fine the next group may be, from what the ones before took
+      const each = (this.cost + this.each * 30) / (this.known + 30), room = (this.cap - this.spent) / Math.max(1, this.count - this.known), aim = FINE + Math.log(each / Math.max(1, room)) / -Math.log(STEP); const q = Math.max(FINE, Math.min(this.worst, Math.ceil(aim - 0.25))); this.q = this.known && this.n > this.group * this.lanes.length * 2 ? Math.max(this.q - 1, Math.min(this.q + 2, q)) : q; this.coarsest = Math.max(this.coarsest || 0, this.q);
+    }
+    encode({ data, us, color, full }) {
+      const k = this.n % this.group, g = Math.floor(this.n / this.group), lane = this.lanes[g % this.lanes.length]; if (!k) this.choose(); const q = this.q; this.n++; this.encodeQueueSize++;
+      if (!k && (lane.q !== q || lane.look !== color.join())) { lane.q = q; lane.look = color.join(); lane.line.then(l => l.call('open', { w: this.w, h: this.h, fps: this.fps, qp: q, color, full })).then(r => { if (r.bad) throw new Error('open ' + r.bad); }).catch(e => this.fail(e)); }
+      const made = lane.line.then(l => l.call('picture', { data, ms: k * 1000 / this.fps, key: !k, no: g & 1 }, [data.buffer])).then(r => { if (r.bad || !r.data?.length) throw new Error('picture ' + r.bad); const bits = r.data.length * 8; this.spent += bits; this.cost += bits * STEP ** (FINE - q); this.known++; return r.data; });
+      made.catch(e => this.fail(e)); this.tail = this.tail.then(() => made).then(d => { if (this.state === 'closed' || this.failed) return; this.encodeQueueSize--; if (!k) this.sum = 0; this.sum += d.length; if (k === this.group - 1 || this.n === this.count) this.peak = Math.max(this.peak, this.sum * 8 * this.fps / (k + 1)); this.give(d, us, !k); }).catch(e => this.fail(e));
+    }
+    give(d, us, key) {
+      const l = nalsOf(d), keep = []; for (const n of l) { const t = n[0] & 31; if (t === 7) this.sps ??= n.slice(); else if (t === 8) this.pps ??= n.slice(); else if (t !== 9 && t !== 6) keep.push(u32(n.length), n); }
+      const b = concat(keep); this.out({ byteLength: b.length, timestamp: us, type: key ? 'key' : 'delta', copyTo: to => to.set(b) });
+    }
+    head() { const m = Math.ceil(this.w / 16) * Math.ceil(this.h / 16), s = spsH264(this.sps), level = Math.max(s.level, LEVELS.find(l => m <= l[1] && m * this.fps <= l[2] && this.peak * 1.2 <= l[3])?.[0] ?? 62), sps = this.sps.slice(); sps[3] = level; return avcC({ info: { ...s, level }, ps: { 7: [sps], 8: [this.pps] } }); }
+    flush() { return this.tail; }
+    close() { this.state = 'closed'; for (const x of this.lanes || []) x.line.then(l => l.end(), () => { }); }
   }
   const NAMES = { mpeg1video: 'MPEG-1', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4', msmpeg4v1: 'MPEG-4 v1', msmpeg4v2: 'MPEG-4 v2', msmpeg4v3: 'DivX 3', wmv1: 'WMV 7', wmv2: 'WMV 8', wmv3: 'WMV 9', vc1: 'VC-1', h263: 'H.263', h263p: 'H.263', h263i: 'H.263', h261: 'H.261', flv1: 'Sorenson', theora: 'Theora', vp6f: 'VP6', vp6: 'VP6', mjpeg: 'MJPEG', dvvideo: 'DV', cinepak: 'Cinepak', prores: 'ProRes', svq1: 'Sorenson', svq3: 'Sorenson 3', gif: 'GIF', hevc: 'H.265', h264: 'H.264', wmav1: 'WMA', wmav2: 'WMA', wmapro: 'WMA Pro', wmalossless: 'WMA Lossless', wmavoice: 'WMA Voice', amr_nb: 'AMR', amr_wb: 'AMR-WB', dts: 'DTS', ape: 'APE', wavpack: 'WavPack', tta: 'TTA', aac: 'AAC', mp3: 'MP3', mp2: 'MP2', flac: 'FLAC', alac: 'ALAC', vorbis: 'Vorbis', opus: 'Opus', ac3: 'AC-3', eac3: 'E-AC-3', truehd: 'TrueHD' };
   const nameOf = c => NAMES[c] || (/^pcm|^adpcm/.test(c) ? c.startsWith('p') ? 'PCM' : 'ADPCM' : /^rv|^cook|^ra_/.test(c) ? 'Real' : c.toUpperCase());
@@ -1688,7 +1806,7 @@ const Engine = (() => {
         const video = s.type === 'video', t = newTrack(s.type, 'soft', video ? { w: s.w, h: s.h, depth: 8, sar: s.sar[0] > 0 && s.sar[1] > 0 && s.sar[0] !== s.sar[1] ? s.sar : null, rot: (Math.round(s.rot / 90) * 90 + 720) % 360 } : { rate: s.rate, ch: s.ch }); t.i = s.i; t.at = []; t.kinds = []; t.label = nameOf(s.codec); if (!video) Object.assign(t, { nth: s.nth, on: s.on, said: s.said });
         const avc = video && s.extra?.[0] === 1 && s.extra.length > 6; if (avc && (s.codec === 'h264' || s.codec === 'hevc')) { t.codec = s.codec === 'h264' ? H264 : H265; t.conf = s.extra; t.info.depth = t.codec === H265 ? 8 + (s.extra[17] & 7) : s.extra[1] === 110 ? 10 : 8; return t; }
         if (s.codec === 'aac' && s.extra?.length > 1) { t.codec = 'aac'; t.info = aacInfo(s.extra); return t; }
-        t.soft = { dec: s.dec, extra: s.extra, tag: s.tag, align: s.align, bits: s.bits, kbps: s.kbps, sound: !video, odd: video && !!((s.w | s.h) & 1) }; return t;
+        t.soft = { dec: s.dec, extra: s.extra, tag: s.tag, align: s.align, bits: s.bits, kbps: s.kbps, sound: !video }; return t;
       });
       heads({ sounds: tracks.filter(t => t.kind === 'audio'), secs: info.seconds || 0 }); const store = new Store(); stores.push(store); if (file.size > DISK_FROM) await store.useDisk(); let read = 0;
       for (let done = false; !done;) {
@@ -1781,7 +1899,7 @@ const Engine = (() => {
     } catch (e) { store.drop(); throw e; } finally { l.end(); }
   }
 
-  return { open, sound, hold, Kept, left: async () => { const l = await Temp.sweep(); for (const m of l) if (m.type === 'video/mp4') try { m.blob = await mend(m.blob); } catch { } return l; }, Soft, nameOf, still, shown, cut, cutStart, cutBytes, rateOf, plan, canEncode, make, Problem };
+  return { open, sound, hold, Kept, left: async () => { const l = await Temp.sweep(); for (const m of l) if (m.type === 'video/mp4') try { m.blob = await mend(m.blob); } catch { } return l; }, Soft, nameOf, still, shown, cut, cutStart, cutBytes, rateOf, woven, plan, probe, canEncode, make, Problem };
 })();
 
 /* Pictures: finds out what a file is by its content, reads it with the browser or with codecs.wasm, crops, resizes and writes JPEG or PNG
@@ -2282,7 +2400,7 @@ const Photo = (() => {
     const rates = pick([], v => { S.rate = v; rates.mark(v); refresh(); }, 'คุณภาพเสียง'), rateRow = row('คุณภาพเสียง', rates);
     const now = photo ? size.w * size.h * 1.2 : video0 && o.raw ? src.size : video0 ? o.blob.size : 0, caps = (photo ? [5, 2, 1] : [100, 60, 30, 10]).filter(v => v * 1e6 < now).slice(0, 3), memo = photo ? 'photo-cap' : 'clip-cap'; let last = photo ? 1 : 60; try { last = +localStorage.getItem(memo) || last; } catch { }
     const own = h('input', { type: 'number', id: id + 'mb', min: photo ? 0.05 : 1, max: 4000, step: 'any', inputMode: photo ? 'decimal' : 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
-    const sizes = pick([['เท่าเดิม', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }, 'ขนาดไฟล์ไม่เกิน'); if (photo) sizes.firstChild.textContent = 'ชัดที่สุด'; sizes.append(ownBox); sizes.mark(0);
+    const sizes = pick([['ไม่จำกัด', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }, 'ขนาดไฟล์ไม่เกิน'); if (photo) sizes.firstChild.textContent = 'ชัดที่สุด'; sizes.append(ownBox); sizes.mark(0);
     const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(photo ? Math.round(+own.value * 100) / 100 || 0 : Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem(memo, v); } catch { } setCap(v); };
     c.take = t => { if (outs.includes(t.out)) S.out = t.out; if (t.rate || keepRate(S.out)) S.rate = t.rate; if (!photo && !S.rate && !keepRate(S.out)) S.rate = 320; own.value = t.cap && !caps.includes(t.cap) ? t.cap : ''; tune(); setCap(t.cap); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกไฟล์', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.mode === mode && k.take?.(S));
     const sizeRow = size ? h('div', { className: 'row' }, h('p', { textContent: 'ขนาดไฟล์' }), sizes) : null, avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
@@ -2307,13 +2425,15 @@ const Photo = (() => {
     const a0 = sound0 ? o : hasSound ? { rate: o.list[1].track.info.rate, ch: o.list[1].track.info.ch || 2 } : null, soundBytes = w => { const s = w.to - w.from, ch = Math.min(2, a0.ch), rate = Math.min(a0.rate, 48000), deep = o.lossless && o.bits > 16 ? 3 : 2; return w.out === 'wav' ? s * a0.rate * a0.ch * deep : w.out === 'flac' ? s * a0.rate * a0.ch * deep * 0.6 : (w.kbps ? Math.min(w.kbps, rate < 16000 ? 64 : rate < 32000 ? 160 : 320) / (ch === 1 ? 2 : 1) : o.kbps) * 125 * s + (o.cover?.length || 0); };
     const doing = w => { const v = [w.cut && 'ตัด', w.crop && 'ครอป', w.over && 'ลดขนาด'].filter(Boolean), to = OUTS[w.out][0]; if (photo || isSound()) return !w.make ? 'บันทึก ' + to : src.same === w.out ? (v.length ? v.join('และ') : 'ลดขนาด') : 'แปลงเป็น ' + to; return v.length ? v.length === 3 ? 'ตัด ครอป และลดขนาด' : v.join('และ') : w.avc ? 'แปลงเป็น H.264' : 'แปลงเป็น MP4'; };
     const main = h('button', { type: 'button', className: 'main' }), bar = h('i'), pct = h('span'), time = h('span', { className: 'time late' }), stop = h('button', { type: 'button', textContent: 'ยกเลิก' }), going = h('div', { className: 'going', hidden: true }, h('div', {}, h('p', {}, pct, time), h('div', { className: 'track' }, bar)), stop, stay()), say = h('p', { className: 'say', aria: { live: 'polite' } }), group = h('button', { type: 'button', hidden: true });
+    let trial = 0, tried = ''; // a few pictures made in the background tell the size better than a rule of thumb
+    const learn = w => { const k = JSON.stringify([w.crop, w.limit > 0]); if (k === tried || c.busy) return; clearTimeout(trial); trial = setTimeout(async () => { if (c.gone || c.busy) return; tried = k; try { if (await Engine.probe(o, w) && !c.gone && !c.busy && !c.done) refresh(); } catch (e) { console.warn('probe', e); } }, 600); };
     function refresh() {
       marks(); const w = wish(); c.line?.(!!w.limit || isSound()); const  was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
       if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = src.est[w.out] * f.w * f.h; put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
       else if (isSound()) { put(L, clock(w.to - w.from), w.cut ? clock(w.from) + ' ถึง ' + clock(w.to) : ''); put(P, sound0 ? khz(w.kbps && w.out === 'mp3' ? Math.min(a0.rate, 48000) : a0.rate) : 'ไม่มีภาพ', sound0 ? (OUTS[w.out][0] === o.label ? chans(a0.ch) : 'จาก ' + o.label) : ''); put(B, w.make ? '~' + mb(soundBytes(w)) : was, w.make ? 'จาก ' + was : ''); }
       else {
         const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
-        if (w.enc) { const p = Engine.plan(o, w), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), two(dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + codecName : 'H.264', RATE(o))); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
+        if (w.enc) { const p = Engine.plan(o, w), rate = p.fps > o.fps * 1.5 ? +p.fps.toFixed(2) + ' FPS' : RATE(o), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), two(dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + codecName : 'H.264', rate)); if (p.fine) learn(w); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
         else { put(P, whole, two(codecName, RATE(o))); const n = w.cut ? Engine.cutBytes(o, w.from, w.to) : o.blob.size; put(B, mb(n), mb(n) === was ? '' : 'จาก ' + was); }
       }
       if (c.busy) return; say.className = ok ? 'say' : 'say bad'; say.textContent = ok ? '' : PROBLEM['limit-small'](); const idle = !w.make && src.same === w.out && src.named; main.textContent = w.make ? doing(w) : idle ? 'เป็น ' + OUTS[w.out][0] + ' อยู่แล้ว' : 'บันทึก ' + OUTS[w.out][0]; main.disabled = !ok || idle; c.ready = ok; all();
@@ -2323,7 +2443,7 @@ const Photo = (() => {
 
     let halt = false; stop.onclick = () => { halt = true; time.textContent = ''; pct.textContent = 'กำลังยกเลิก'; };
     async function run() {
-      const w = wish(), sort = photo ? 'photo' : isSound() ? 'sound' : w.enc ? 'pictures' : 'cut', mine = Work.add(time, c.name, src.size, 'make ' + sort, photo ? 0.7 + o.w * o.h / 40e6 : sort === 'sound' ? (w.to - w.from) / 60 : sort === 'cut' ? 0.3 + src.size / 250e6 : 0.5 + (w.to - w.from) * o.fps * (() => { const p = Engine.plan(o, w); return p.w * p.h + o.w * o.h; })() / 500e6), gone = () => c.gone || halt || mine.dead; c.jobs.push(mine); let seen = false; halt = false; c.busy = true; c.el.classList.add('busy'); tools.inert = true; stage.inert = true; main.hidden = true; going.hidden = false; bar.style.width = '0'; pct.textContent = 'รอคิว'; say.textContent = ''; all(); if (going.getBoundingClientRect().bottom > innerHeight) going.scrollIntoView({ block: 'nearest' });
+      const w = wish(), sort = photo ? 'photo' : isSound() ? 'sound' : w.enc ? 'pictures' : 'cut', mine = Work.add(time, c.name, src.size, 'make ' + (w.enc && Engine.plan(o, w).fine ? 'fine' : sort), photo ? 0.7 + o.w * o.h / 40e6 : sort === 'sound' ? (w.to - w.from) / 60 : sort === 'cut' ? 0.3 + src.size / 250e6 : 0.5 + (w.to - w.from) * o.fps * (() => { const p = Engine.plan(o, w); return p.w * p.h * (p.fine ? 12 * p.fps / o.fps : 1) + o.w * o.h; })() / 500e6), gone = () => c.gone || halt || mine.dead; c.jobs.push(mine); let seen = false; halt = false; c.busy = true; c.el.classList.add('busy'); tools.inert = true; stage.inert = true; main.hidden = true; going.hidden = false; bar.style.width = '0'; pct.textContent = 'รอคิว'; say.textContent = ''; all(); if (going.getBoundingClientRect().bottom > innerHeight) going.scrollIntoView({ block: 'nearest' });
       try {
         await inLine(async () => {
           if (gone()) return; pct.textContent = '0%';

@@ -4,7 +4,7 @@ const readAt = (to, n, at) => { try { let got = 0; while (got < n && at < file.s
 const into = (u8, f) => { const p = M._mem_new(u8.length + 64); M.HEAPU8.set(u8, p); try { return f(p); } finally { M._mem_free(p); } }, str = (s, f) => into(new TextEncoder().encode(s + '\0'), f), copy = (p, n) => M.HEAPU8.slice(p, p + n), F = (p, n) => Array.from(M.HEAPF64.subarray(p >> 3, (p >> 3) + n));
 const text = p => { let e = p; while (M.HEAPU8[e]) e++; return new TextDecoder().decode(M.HEAPU8.subarray(p, e)); };
 const packet = kinds => { const p = M._in_next(kinds); if (!p) return null; const [track, at, n, pts, dts, dur, key, kind] = F(p, 8); const q = M._in_palette(); return { track, data: copy(at, n), pts, dts, dur, key: !!key, kind, ...(q ? { pal: copy(q, 1024) } : {}) }; };
-const drain = (h, out, tr) => { for (;;) { const f = F(M._dec_next(h), 10); if (f[0] === 0) return false; if (f[0] < 0) return true; const pic = f[0] === 1, n = pic ? 0 : f[2] * f[3] * 4, w = f[2], hh = f[3], b = pic ? tr.rgba ? w * hh * 4 : w * hh + 2 * ((w + 1) >> 1) * ((hh + 1) >> 1) : n, d = copy(f[1], b); out.push(pic ? { data: d, w, h: hh, pts: f[4], full: !!f[5], matrix: f[6], sar: [f[8], f[9]] } : { data: d, n: w, ch: hh, pts: f[4], rate: f[5] }); } };
+const drain = (h, out, tr) => { for (;;) { const f = F(M._dec_next(h), 11); if (f[0] === 0) return false; if (f[0] < 0) return true; const pic = f[0] === 1, n = pic ? 0 : f[2] * f[3] * 4, w = f[2], hh = f[3], b = pic ? tr.rgba ? w * hh * 4 : w * hh + 2 * ((w + 1) >> 1) * ((hh + 1) >> 1) : n, d = copy(f[1], b); out.push(pic ? { data: d, w, h: hh, pts: f[4], full: !!f[5], matrix: f[6], sar: [f[8], f[9]], woven: !!f[7], half: f[10] } : { data: d, n: w, ch: hh, pts: f[4], rate: f[5] }); } };
 let J = null; const decs = {}, open = c => into(c.extra || new Uint8Array(0), x => str(c.dec, s => M._dec_new(s, x, c.extra ? c.extra.length : 0, c.a, c.b, c.tag || 0, c.align || 0, c.bits || 0, c.kbps || 0, c.rgba ? 1 : 0)));
 const ops = {
   async init({ wasm }) { M = await Codecs({ instantiateWasm: (im, ok) => { WebAssembly.instantiate(wasm, im).then(r => ok(r.instance || r)); return {}; }, readAt }); return {}; },
@@ -12,7 +12,7 @@ const ops = {
   /* packets, until about `room` bytes are in hand; done when the file has ended */
   read({ room, kinds, want }) { const list = []; let n = 0; while (n < room) { const p = packet(kinds ? 1 : 0); if (!p) return { list, done: true }; if (want && !want.includes(p.track)) continue; list.push(p); n += p.data.length + 64; } return { list, done: false }; },
   seek({ sec }) { return { ok: M._in_seek(sec) >= 0 }; },
-  decoder(c) { const h = open(c); if (h < 0) return { bad: h }; if (c.color) M._dec_color(h, c.color[0], c.color[1]); if (c.pal) into(c.pal, p => M._dec_palette(h, p)); decs[h] = c; return { h }; },
+  decoder(c) { const h = open(c); if (h < 0) return { bad: h }; if (c.color) M._dec_color(h, c.color[0], c.color[1]); if (c.weave) M._dec_weave(h, c.weave, c.tff ? 1 : 0); if (c.pal) into(c.pal, p => M._dec_palette(h, p)); decs[h] = c; return { h }; },
   decode({ h, list, end }) { const out = []; let bad = 0; for (const p of list) { const t = into(p.data, x => M._dec_send(h, x, p.data.length, p.pts, p.key ? 1 : 0)); if (t === -11) { drain(h, out, decs[h]); into(p.data, x => M._dec_send(h, x, p.data.length, p.pts, p.key ? 1 : 0)); } else if (t < 0) bad++; drain(h, out, decs[h]); } if (end) { M._dec_send(h, 0, 0, NaN, 0); drain(h, out, decs[h]); M._dec_reset(h); } return { out, bad }; },
   free({ h }) { M._dec_free(h); delete decs[h]; return {}; },
   /* one sound track from a file, start to end: decoded, trimmed, mixed, and written as MP3, AAC, FLAC, WAV samples, the packets as they are, or only looked at */
@@ -24,11 +24,12 @@ const ops = {
   step({ room }) { // goes on for about `room` seconds of sound
     const o = J.out, got = []; let sizes = [], done = false, bytes = 0, sound = 0; const add = u => { if (u.length) { got.push(u); bytes += u.length; } }, enc = r => { add(r.out); sizes = sizes.concat(r.sizes); return r; };
     const give = (d, n) => { if (!n) return; J.made += n; if (o.kind === 'look') { if (o.wav) wav(d, n); return; } enc(ops.encode({ data: d, n })); };
+    const soft = (m, last) => { if (!J.lim) return give(m.data, m.n); const l = J.lim.push(Array.from({ length: J.toch }, (_, c) => m.data.subarray(c * m.n, c * m.n + m.n)), last), n = l[0].length, d = new Float32Array(n * J.toch); l.forEach((b, c) => d.set(b, c * n)); give(d, n); }; // five speakers in two are louder than one can carry: peaks are eased down, not cut
     const wav = (d, n) => { const c = J.toch, u = new Int16Array(n * c); for (let k = 0; k < c; k++) for (let i = 0; i < n; i++) { const v = d[k * n + i] * 32768; u[i * c + k] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; } add(new Uint8Array(u.buffer)); };
     const ready = (rate, ch) => { // now that the real rate is known
       J.inrate = rate; J.inch = ch; J.per = Math.max(1, Math.round(rate / 50)); const mp3 = o.kind === 0, ok = mp3 ? [48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000] : o.kind === 1 ? [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000] : null;
       let to = o.rate || rate; if (ok && !ok.includes(to)) to = to > ok[0] ? (to % 11025 ? 48000 : 44100) : [...ok].reverse().find(v => v >= to); J.toch = Math.min(ch, o.ch || (o.kind === 2 || o.kind === 3 ? 8 : 2)); J.rate = to;
-      if (to !== rate || J.toch !== ch) { if (ops.mixer({ rate, ch, torate: to, toch: J.toch }).bad < 0) throw new Error('mix'); J.mix = true; } if (o.kind === 'look') return;
+      if (to !== rate || J.toch !== ch) { if (ops.mixer({ rate, ch, torate: to, toch: J.toch }).bad < 0) throw new Error('mix'); J.mix = true; if (ch > 2 && J.toch < ch) J.lim = new Limiter(to, J.toch); } if (o.kind === 'look') return;
       if (mp3) { const top = to >= 32000 ? 320 : to >= 16000 ? 160 : 64; J.kbps = Math.min(top, Math.max(o.kbps / (J.toch === 1 ? 2 : 1), to >= 32000 ? 32 : 8)); J.kbps = (to >= 32000 ? [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320] : [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]).reduce((a, b) => Math.abs(b - J.kbps) < Math.abs(a - J.kbps) ? b : a); } else J.kbps = Math.min(o.kbps || 0, Math.floor(to * 6 * J.toch / 1000)) / (J.toch === 1 ? 2 : 1);
       const e = ops.encoder({ kind: o.kind, rate: to, ch: J.toch, kbps: J.kbps, bits: o.bits }); if (e.per < 0) throw new Error('encoder'); J.per2 = e.per; J.delay = e.delay; J.head = e.head; J.enc = true;
     };
@@ -37,14 +38,14 @@ const ops = {
       let a = 0, b = f.n; const lo = Math.round(J.from * f.rate) - J.pos, hi = J.to === Infinity ? Infinity : Math.round(J.to * f.rate) - J.pos; J.pos += f.n; a = Math.max(0, lo); b = Math.min(b, hi); if (J.to !== Infinity && hi <= 0) done = true; if (a >= b) return;
       let x = d, n = b - a; if (n !== f.n || f.ch !== J.inch) { x = new Float32Array(n * J.inch); for (let c = 0; c < J.inch; c++) x.set(d.subarray(c * f.n + a, c * f.n + b), c * n); } sound += n / f.rate;
       if (o.kind === 'look') for (let i = 0; i < n; i++) { for (let c = 0; c < J.inch; c++) { const v = Math.abs(x[c * n + i]); if (v > J.peak) J.peak = v; } if (++J.pn === J.per) { J.peaks.push(Math.min(255, Math.round(J.peak * 255))); J.peak = 0; J.pn = 0; } }
-      if (J.mix) { const m = ops.mix({ data: x, n }); give(m.data, m.n); } else give(x, n);
+      if (J.mix) soft(ops.mix({ data: x, n })); else give(x, n);
     };
     while (!done && sound < room && bytes < 4e6) {
       const p = M._in_next(0), end = !p; if (end) done = true; else if (M.HEAPF64[p >> 3] !== J.i) continue;
       if (o.kind === 'copy') { if (end) break; const v = F(p, 8), s = v[5] / 90000, t = J.clock ?? 0; J.clock = t + s; if (t + s / 2 < J.from) continue; if (t + s / 2 > J.to) { done = true; break; } let u = copy(v[1], v[2]); add(u); sizes.push(u.length, Math.round(s * J.s.rate)); sound += s; J.made += s; continue; }
       const out = []; if (M._dec_take(J.h, end ? 1 : 0) === -11) { drain(J.h, out, {}); M._dec_take(J.h, end ? 1 : 0); } drain(J.h, out, {}); for (const f of out) if (f.rate) pcm(f);
     }
-    let last = null; if (done) { if (J.mix) { const m = ops.mix({}); give(m.data, m.n); } if (J.pn) J.peaks.push(Math.min(255, Math.round(J.peak * 255))); if (J.enc) { last = enc(ops.encode({ data: new Float32Array(0), n: 0, end: o.kind === 0 ? 'mp3' : 'yes' })); if (last.head) J.head = last.head; } }
+    let last = null; if (done) { if (J.mix) soft(ops.mix({}), true); if (J.pn) J.peaks.push(Math.min(255, Math.round(J.peak * 255))); if (J.enc) { last = enc(ops.encode({ data: new Float32Array(0), n: 0, end: o.kind === 0 ? 'mp3' : 'yes' })); if (last.head) J.head = last.head; } }
     const all = new Uint8Array(bytes); let q = 0; for (const u of got) { all.set(u, q); q += u.length; } const peaks = J.peaks; J.peaks = [];
     return { out: all, sizes, done, peaks, at: o.kind === 'copy' ? J.clock : J.pos == null ? 0 : J.pos / J.inrate, made: J.made, rate: J.rate, ch: J.toch, inrate: J.inrate, inch: J.inch, kbps: J.kbps, per: J.per2, delay: J.delay, head: done ? J.head : null, tag: last?.tag || null };
   },
@@ -56,4 +57,5 @@ const ops = {
 };
 const moves = o => { const s = new Set(), go = (v, d) => { if (!v || typeof v !== 'object' || d > 4) return; if (ArrayBuffer.isView(v)) { s.add(v.buffer); return; } for (const k in v) go(v[k], d + 1); }; go(o, 0); return [...s]; };
 let line = Promise.resolve();
+/* Limiter: the page adds the one it uses itself (engine.js) */
 onmessage = e => { const { id, op, ...a } = e.data; line = line.then(async () => { try { const r = await ops[op](a); postMessage({ id, ...r }, moves(r)); } catch (x) { postMessage({ id, fault: String(x && x.message || x) }); } }); };
