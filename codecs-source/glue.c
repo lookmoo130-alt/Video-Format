@@ -65,8 +65,8 @@ API double *in_next(int kind) {
 API int in_seek(double sec) { return avformat_seek_file(in, -1, INT64_MIN, sec * AV_TIME_BASE, sec * AV_TIME_BASE, 0); }
 
 /* ---------- decoding: pictures come out as I420 (or RGBA), sound as planar float ---------- */
-typedef struct { uint8_t *hist[3]; int have, ended, hw, hh, half, over, weave, tff, hfull, hmatrix, hsn, hsd, htall, hprim; uint8_t *tall; int talln; double hpts[3]; uint16_t *deep; int deepn; uint8_t *pal; int palnew, cset, cm, cf, ctrc, cmat, cful; AVCodecContext *c; AVFrame *f, *g; struct SwsContext *sws; SwrContext *swr; Buf out; int rgba, sw, sh, sf, sr, sfmt, sch; } Dec;
-static Dec *decs[64]; static double F[12]; static AVChannelLayout heard;
+typedef struct { uint8_t *hist[3]; int have, ended, hw, hh, half, over, weave, tff, hfull, hmatrix, hsn, hsd, htall, hprim; uint8_t *tall; int talln; double hpts[3]; uint16_t *deep; int deepn; uint8_t *pal; int palnew, cset, cm, cf, ctrc, cmat, cful; AVCodecContext *c; AVFrame *f, *g; struct SwsContext *sws; SwrContext *swr; Buf out; int late, rgba, sw, sh, sf, sr, sfmt, sch; } Dec;
+static Dec *decs[64]; static double F[13]; static AVChannelLayout heard;
 API int dec_new(const char *name, const uint8_t *extra, int n, int a, int b, int tag, int align, int bits, int kbps, int rgba) {
   int h = 0; while (h < 64 && decs[h]) h++; if (h == 64) return -1; const AVCodec *k = avcodec_find_decoder_by_name(name); if (!k) return -2;
   Dec *d = calloc(1, sizeof *d); d->c = avcodec_alloc_context3(k); d->rgba = rgba;
@@ -118,14 +118,42 @@ static inline void tone(const float *t, int hlg, float y, float u, float v, floa
   R *= k; G *= k; B *= k; R = look(bowed, sqrtf(R > 0 ? R : 0)); G = look(bowed, sqrtf(G > 0 ? G : 0)); B = look(bowed, sqrtf(B > 0 ? B : 0));
   float L = 0.2126f * R + 0.7152f * G + 0.0722f * B; o[0] = 16 + 219 * L; o[1] = 128 + 224 * (B - L) * (1 / 1.8556f); o[2] = 128 + 224 * (R - L) * (1 / 1.5748f);
 }
+/* the same for four samples side by side; every step and its order are those of tone(), so the result is the same */
+#include <wasm_simd128.h>
+#define V4(x) wasm_f32x4_splat(x)
+#define MUL wasm_f32x4_mul
+#define ADD wasm_f32x4_add
+#define SUB wasm_f32x4_sub
+static inline v128_t look4(const float *t, v128_t v) {
+  v = wasm_v128_and(v, wasm_f32x4_gt(v, V4(0))); v = MUL(wasm_f32x4_pmin(v, V4(1)), V4(NT)); v128_t i = wasm_i32x4_trunc_sat_f32x4(v), f = SUB(v, wasm_f32x4_convert_i32x4(i));
+  v128_t a = wasm_v128_load64_zero(t + wasm_i32x4_extract_lane(i, 0)), b = wasm_v128_load64_zero(t + wasm_i32x4_extract_lane(i, 2)); a = wasm_v128_load64_lane(t + wasm_i32x4_extract_lane(i, 1), a, 1); b = wasm_v128_load64_lane(t + wasm_i32x4_extract_lane(i, 3), b, 1);
+  v128_t lo = wasm_i32x4_shuffle(a, b, 0, 2, 4, 6), hi = wasm_i32x4_shuffle(a, b, 1, 3, 5, 7); return ADD(lo, MUL(SUB(hi, lo), f));
+}
+static inline void tone4(const float *t, int hlg, v128_t y, v128_t u, v128_t v, v128_t o[3], int colour) {
+  const float j = 0.5f, p = 1000 / 203.f, a = -j * j * (p - 1) / (j * j - 2 * j + p), b = (j * j - 2 * j * p + p) / (p - 1), c = (b * b + 2 * b * j + j * j) / (b - a);
+  v128_t Y = MUL(SUB(y, V4(64)), V4(1 / 876.f)), U = MUL(SUB(u, V4(512)), V4(1 / 896.f)), V = MUL(SUB(v, V4(512)), V4(1 / 896.f)), r = look4(t, ADD(Y, MUL(V4(1.4746f), V))), g = look4(t, SUB(SUB(Y, MUL(V4(0.16455313f), U)), MUL(V4(0.57135313f), V))), bl = look4(t, ADD(Y, MUL(V4(1.8814f), U)));
+  if (hlg) { v128_t k = look4(lift, wasm_f32x4_sqrt(ADD(ADD(MUL(V4(0.2627f), r), MUL(V4(0.678f), g)), MUL(V4(0.0593f), bl)))); r = MUL(r, k); g = MUL(g, k); bl = MUL(bl, k); }
+  v128_t R = SUB(SUB(MUL(V4(1.660491f), r), MUL(V4(0.587641f), g)), MUL(V4(0.07285f), bl)), G = SUB(ADD(MUL(V4(-0.12455f), r), MUL(V4(1.1329f), g)), MUL(V4(0.00835f), bl)), B = ADD(SUB(MUL(V4(-0.018151f), r), MUL(V4(0.100579f), g)), MUL(V4(1.11873f), bl)), m = wasm_f32x4_max(wasm_f32x4_max(R, G), B);
+  v128_t bent = wasm_f32x4_div(MUL(V4(c), ADD(m, V4(a))), ADD(m, V4(b))); bent = wasm_v128_bitselect(V4(1), bent, wasm_f32x4_ge(m, V4(p))); v128_t k = wasm_v128_bitselect(wasm_f32x4_div(bent, m), V4(1), wasm_f32x4_gt(m, V4(j))), z = V4(0);
+  R = look4(bowed, wasm_f32x4_sqrt(wasm_f32x4_max(MUL(R, k), z))); G = look4(bowed, wasm_f32x4_sqrt(wasm_f32x4_max(MUL(G, k), z))); B = look4(bowed, wasm_f32x4_sqrt(wasm_f32x4_max(MUL(B, k), z)));
+  v128_t L = ADD(ADD(MUL(V4(0.2126f), R), MUL(V4(0.7152f), G)), MUL(V4(0.0722f), B)); if (!colour) { o[0] = ADD(V4(16), MUL(V4(219), L)); return; }
+  o[1] = ADD(V4(128), MUL(MUL(V4(224), SUB(B, L)), V4(1 / 1.8556f))); o[2] = ADD(V4(128), MUL(MUL(V4(224), SUB(R, L)), V4(1 / 1.5748f)));
+}
+static inline void dith4(v128_t v, const float *d, uint8_t *o) { v128_t q = wasm_i32x4_trunc_sat_f32x4(ADD(v, wasm_v128_load(d))); q = wasm_i16x8_narrow_i32x4(q, q); q = wasm_u8x16_narrow_i16x8(q, q); wasm_v128_store32_lane(o, q, 0); }
 static void toned(uint8_t *const s[], const int ls[], int bits, int hlg, int w, int h, uint8_t *to[], int lt[]) {
-  curves(hlg); const float *t = curve[hlg], k = 1024.f / (1 << bits); float q[3]; int cw = w / 2, ch = h / 2;
+  curves(hlg); const float *t = curve[hlg], k = 1024.f / (1 << bits); float q[3], d[2][8]; v128_t O[3]; const v128_t K = V4(k); int cw = w / 2, ch = h / 2; float *U = malloc((w + 8) * 2 * sizeof(float)), *V = U + w + 8;
   for (int y = 0; y < h; y++) { /* colour between its samples is the mean of the nearest ones */
     const uint16_t *a = (const uint16_t *)(s[0] + y * ls[0]); int c0 = y >> 1, c1 = y & 1 ? c0 + 1 : c0 - 1; if (c1 < 0) c1 = 0; if (c1 > ch - 1) c1 = ch - 1; const uint16_t *u0 = (const uint16_t *)(s[1] + c0 * ls[1]), *u1 = (const uint16_t *)(s[1] + c1 * ls[1]), *v0 = (const uint16_t *)(s[2] + c0 * ls[2]), *v1 = (const uint16_t *)(s[2] + c1 * ls[2]); uint8_t *o = to[0] + y * lt[0];
-    for (int x = 0; x < w; x++) { int i = x >> 1, j = x & 1 && i + 1 < cw ? i + 1 : i; float u = ((u0[i] + u0[j]) * 3 + u1[i] + u1[j]) * 0.125f * k, v = ((v0[i] + v0[j]) * 3 + v1[i] + v1[j]) * 0.125f * k; tone(t, hlg, a[x] * k, u, v, q); o[x] = dith(q[0], x, y); }
+    for (int i = 0; i < cw; i++) { int j = i + 1 < cw ? i + 1 : i; U[2 * i] = (u0[i] * 6 + u1[i] * 2) * 0.125f * k; U[2 * i + 1] = ((u0[i] + u0[j]) * 3 + u1[i] + u1[j]) * 0.125f * k; V[2 * i] = (v0[i] * 6 + v1[i] * 2) * 0.125f * k; V[2 * i + 1] = ((v0[i] + v0[j]) * 3 + v1[i] + v1[j]) * 0.125f * k; }
+    for (int x = 0; x < 8; x++) d[0][x] = (BAYER[y & 7][x] + 0.5f) / 64.f; int x = 0;
+    for (; x + 4 <= w; x += 4) { tone4(t, hlg, MUL(wasm_f32x4_convert_i32x4(wasm_u32x4_load16x4(a + x)), K), wasm_v128_load(U + x), wasm_v128_load(V + x), O, 0); dith4(O[0], d[0] + (x & 4), o + x); }
+    for (; x < w; x++) { tone(t, hlg, a[x] * k, U[x], V[x], q); o[x] = dith(q[0], x, y); }
   }
   for (int y = 0; y < ch; y++) { const uint16_t *a = (const uint16_t *)(s[0] + 2 * y * ls[0]), *b = (const uint16_t *)(s[0] + (2 * y + 1) * ls[0]), *u = (const uint16_t *)(s[1] + y * ls[1]), *v = (const uint16_t *)(s[2] + y * ls[2]); uint8_t *o = to[1] + y * lt[1], *p = to[2] + y * lt[2];
-    for (int x = 0; x < cw; x++) { float l = (a[2 * x] + a[2 * x + 1] + b[2 * x] + b[2 * x + 1]) * 0.25f * k; tone(t, hlg, l, u[x] * k, v[x] * k, q); o[x] = dith(q[1], x, y); p[x] = dith(q[2], x + 3, y + 5); } }
+    for (int x = 0; x < 8; x++) { d[0][x] = (BAYER[y & 7][x] + 0.5f) / 64.f; d[1][x] = (BAYER[(y + 5) & 7][(x + 3) & 7] + 0.5f) / 64.f; } int x = 0;
+    for (; x + 4 <= cw; x += 4) { v128_t l = wasm_i32x4_add(wasm_u32x4_extadd_pairwise_u16x8(wasm_v128_load(a + 2 * x)), wasm_u32x4_extadd_pairwise_u16x8(wasm_v128_load(b + 2 * x))); tone4(t, hlg, MUL(MUL(wasm_f32x4_convert_i32x4(l), V4(0.25f)), K), MUL(wasm_f32x4_convert_i32x4(wasm_u32x4_load16x4(u + x)), K), MUL(wasm_f32x4_convert_i32x4(wasm_u32x4_load16x4(v + x)), K), O, 1); dith4(O[1], d[0] + (x & 4), o + x); dith4(O[2], d[1] + (x & 4), p + x); }
+    for (; x < cw; x++) { float l = (a[2 * x] + a[2 * x + 1] + b[2 * x] + b[2 * x + 1]) * 0.25f * k; tone(t, hlg, l, u[x] * k, v[x] * k, q); o[x] = dith(q[1], x, y); p[x] = dith(q[2], x + 3, y + 5); } }
+  free(U);
 }
 
 /* ---------- interlaced: each half picture becomes a whole one, with its lines filled in from the halves before and after (after bwdif, FFmpeg, LGPL) ---------- */
@@ -151,6 +179,7 @@ static struct SwsContext *scaler(int w, int h, int from, int to, int flags) {
   if (sws_init_context(c, NULL, NULL) < 0) { sws_freeContext(c); return NULL; } return c;
 }
 /* weave: 0 smooth what the file marks as interlaced, 1 leave the lines alone, 2 two pictures from each */
+API void dec_late(int h) { decs[h]->late = 1; } /* HDR pictures of 10 or 12 bits come out as they are, for shade() in other workers to bring down side by side */
 API void dec_weave(int h, int weave, int tff) { decs[h]->weave = weave; decs[h]->tff = tff; }
 static double *halves(Dec *d, int last) { /* the next of the two pictures of hist[1] */
   int w = d->hw, h = d->hh, cw = w / 2, ch = d->htall ? h : h / 2, second = d->half, keep = second ? d->tff : !d->tff; /* parity of the lines of this half: the top one has the even lines */
@@ -167,14 +196,16 @@ API void shade(const uint16_t *s, uint8_t *o, int w, int h, int bits, int trc) {
   if (trc) toned(from, lm, bits, trc == AVCOL_TRC_ARIB_STD_B67, w, h, to, ls); else for (int k = 0; k < 3; k++) shallow(from[k], lm[k], to[k], ls[k], k ? cw : w, k ? ch : h, bits);
 }
 API double *dec_next(int h) { /* 0 kind (1 picture, 2 sound), 1 data, 2 w or samples, 3 h or channels, 4 pts, 5 rate or full range, 6 matrix, 7 interlaced, 8 sar num, 9 sar den, 10 second half, 11 primaries */
-  Dec *d = decs[h]; F[10] = F[11] = 0; if (d->over) return halves(d, d->over == 2); again: av_frame_unref(d->f); int e = avcodec_receive_frame(d->c, d->f); if (e == AVERROR_EOF && d->weave == 2 && d->have && !d->ended) { /* the last one has nothing after it */ free(d->hist[0]); d->hist[0] = d->hist[1]; d->hist[1] = d->hist[2]; d->hist[2] = NULL; d->hpts[1] = d->hpts[2]; d->have = d->have > 1 ? 3 : 1; d->ended = 1; d->over = 2; d->half = 0; return halves(d, 1); } F[0] = e == AVERROR(EAGAIN) ? 0 : -1; if (e < 0) return F; AVFrame *f = d->f; int64_t t = f->pts != AV_NOPTS_VALUE ? f->pts : f->best_effort_timestamp; F[4] = t == AV_NOPTS_VALUE ? NAN : t; d->out.n = 0;
+  Dec *d = decs[h]; F[10] = F[11] = F[12] = 0; if (d->over) return halves(d, d->over == 2); again: av_frame_unref(d->f); int e = avcodec_receive_frame(d->c, d->f); if (e == AVERROR_EOF && d->weave == 2 && d->have && !d->ended) { /* the last one has nothing after it */ free(d->hist[0]); d->hist[0] = d->hist[1]; d->hist[1] = d->hist[2]; d->hist[2] = NULL; d->hpts[1] = d->hpts[2]; d->have = d->have > 1 ? 3 : 1; d->ended = 1; d->over = 2; d->half = 0; return halves(d, 1); } F[0] = e == AVERROR(EAGAIN) ? 0 : -1; if (e < 0) return F; AVFrame *f = d->f; int64_t t = f->pts != AV_NOPTS_VALUE ? f->pts : f->best_effort_timestamp; F[4] = t == AV_NOPTS_VALUE ? NAN : t; d->out.n = 0;
   if (d->c->codec_type == AVMEDIA_TYPE_VIDEO) {
     int w = d->rgba ? f->width : FFMAX(2, f->width & ~1), hh = d->rgba ? f->height : FFMAX(2, f->height & ~1), cw = (w + 1) / 2, ch = (hh + 1) / 2, fmt = f->format, full = f->color_range == AVCOL_RANGE_JPEG || fmt == AV_PIX_FMT_YUVJ420P || fmt == AV_PIX_FMT_YUVJ422P || fmt == AV_PIX_FMT_YUVJ444P; const AVPixFmtDescriptor *q = av_pix_fmt_desc_get(fmt); int rgb = q && (q->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL)), matrix = f->colorspace; if (f->color_range == AVCOL_RANGE_UNSPECIFIED && d->cful) full = 1; if ((matrix == AVCOL_SPC_UNSPECIFIED || matrix == 0) && d->cmat) matrix = d->cmat; if (q && q->nb_components < 3) full = 1; if (d->cset) { matrix = d->cm; full = d->cf; } if (rgb || matrix == AVCOL_SPC_RGB) matrix = !d->rgba && hh >= 720 ? 1 : 6; /* the one players take for this size when they do not look */
     int bytes = d->rgba ? w * hh * 4 : w * hh + 2 * cw * ch; need(&d->out, bytes + 64); uint8_t *to[4] = {d->out.d, d->out.d + w * hh, d->out.d + w * hh + cw * ch, 0}; int ls[4] = {w, cw, cw, 0}; if (d->rgba) { ls[0] = w * 4; to[1] = to[2] = 0; }
     int trc = f->color_trc; if ((trc == AVCOL_TRC_UNSPECIFIED || trc == 0) && d->ctrc) trc = d->ctrc;
     int tall = d->weave == 2 && !d->rgba && !rgb && q && q->nb_components >= 3 && !q->log2_chroma_h && trc != AVCOL_TRC_ARIB_STD_B67 && trc != AVCOL_TRC_SMPTE2084; if (tall) { need(&d->out, w * hh * 2 + 64); to[0] = d->out.d; to[1] = to[0] + w * hh; to[2] = to[1] + cw * hh; }
     int hlg = trc == AVCOL_TRC_ARIB_STD_B67, wide = !d->rgba && !full && !rgb && (hlg || trc == AVCOL_TRC_SMPTE2084), bits = fmt == AV_PIX_FMT_YUV420P10LE ? 10 : fmt == AV_PIX_FMT_YUV420P12LE ? 12 : 0;
-    if (wide) { /* HDR */
+    int late = wide && bits && d->late && !d->weave && !f->interlaced_frame;
+    if (late) { need(&d->out, bytes * 2 + 64); uint8_t *t2[4] = {d->out.d, d->out.d + w * hh * 2, d->out.d + (w * hh + cw * ch) * 2, 0}; int l2[4] = {w * 2, cw * 2, cw * 2, 0}; for (int k = 0; k < 3; k++) av_image_copy_plane(t2[k], l2[k], f->data[k], f->linesize[k], l2[k], k ? ch : hh); F[12] = bits + (hlg ? 100 : 0); matrix = 1; }
+    else if (wide) { /* HDR */
       if (bits) toned(f->data, f->linesize, bits, hlg, w, hh, to, ls);
       else { int n10 = w * hh + 2 * cw * ch; if (d->deepn < n10) { free(d->deep); d->deep = malloc((d->deepn = n10) * 2 + 64); } uint8_t *mid[4] = {(uint8_t *)d->deep, (uint8_t *)(d->deep + w * hh), (uint8_t *)(d->deep + w * hh + cw * ch), 0}; int lm[4] = {w * 2, cw * 2, cw * 2, 0};
         if (!d->sws || d->sw != w || d->sh != hh || d->sf != fmt || d->sr != 9) { sws_freeContext(d->sws); d->sws = scaler(w, hh, fmt, AV_PIX_FMT_YUV420P10LE, SWS_BICUBIC | SWS_ACCURATE_RND); d->sw = w; d->sh = hh; d->sf = fmt; d->sr = 9; if (!d->sws) { F[0] = -2; return F; } } sws_scale(d->sws, (const uint8_t **)f->data, f->linesize, 0, hh, mid, lm); toned(mid, lm, 10, hlg, w, hh, to, ls); }

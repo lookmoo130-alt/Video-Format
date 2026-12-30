@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261230193534">
+<meta name="build" content="20261230214735">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -1451,7 +1451,7 @@ const Engine = (() => {
     const made = await pack({ ...o, subs: null, about: o.about?.time ? { time: o.about.time } : null }, [{ ...x, track: { ...t, size, key: part(t.key), bytes }, at: part(x.at), times: { scale: m.scale, dur, ctts: null, start: m.start, skip, length, total } }], hooks), seconds = length / HZ;
     return { blob: made.blob.slice(0, made.blob.size, 'audio/mp4'), disk: made.disk, drop: () => made.drop?.(), seconds, rate: t.info.rate, ch: { 7: 8 }[ascOf(t)[1] >> 3 & 15] || ascOf(t)[1] >> 3 & 15 || t.info.ch || 2, kbps: bytes * 8 / seconds / 1000 };
   }
-  const cutBytes = (o, from, to) => range(o, from, to).reduce((s, x) => s + x.track.bytes + x.track.size.length * 14, 2000 + Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ));
+  const cutBytes = (o, from, to) => range(o, from, to).reduce((s, x) => s + x.track.bytes + x.track.size.length * 14, 2000 + Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ) + (o.about?.more || []).reduce((s, b) => s + b.length, 0)); // the boxes with date, place and camera go into the file too
 
   /* ---------- re-encoding with the device's own decoder and encoder ---------- */
   const LEVELS = [[31, 3600, 108000, 17.5e6], [40, 8192, 245760, 25e6], [41, 8192, 245760, 62.5e6], [42, 8704, 522240, 62.5e6], [50, 22080, 589824, 168e6], [51, 36864, 983040, 300e6], [52, 36864, 2073600, 300e6], [62, 139264, 16711680, 1e9]]; // pictures of 16 by 16 blocks, blocks a second, bits a second
@@ -1572,6 +1572,7 @@ const Engine = (() => {
     return sum.map((v, k) => n[k] ? v / n[k] : -1);
   }
   const apart = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++) if (a[i] >= 0 && b[i] >= 0) { s += Math.abs(a[i] - b[i]); n++; } return n ? s / n : 255; };
+  const alike = (a, b) => { let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0; for (let i = 0; i < a.length; i++) if (a[i] >= 0 && b[i] >= 0) { n++; x += a[i]; y += b[i]; xx += a[i] * a[i]; yy += b[i] * b[i]; xy += a[i] * b[i]; } const u = xx - x * x / n, v = yy - y * y / n; return n && u > n && v > n ? (xy - x * y / n) / Math.sqrt(u * v) : 1; }; // how far two maps rise and fall together, whatever their brightness: 1 for the same picture, also for one too even to tell
   const wrong = (ref, got) => { const d = apart(ref.part, got); return d > 20 || (d > 5 && d > 0.6 * apart(ref.whole, got)); };
   // what the finished picture must look like, read from the whole source frame without any cropping call
   function reference(f, o, c) {
@@ -1611,9 +1612,9 @@ const Engine = (() => {
 
   // a picture that is missing is made again another way: with the module's decoder, or without the chip that encodes
   async function make(o, opt, hooks) {
-    // more than 8 bits, HDR, finer colour (4:2:2) and interlaced clips are read by the module, which does the same on every device; without it the browser does what it can
+    // more than 8 bits, HDR, finer colour (4:2:2) and interlaced clips are read by the module, which does the same on every device; without it, or where it gives up (a phone can run out of memory for 4K), the browser does what it can
     const own = o; if (!o.soft && (o.depth > 8 || (o.codec === 'h264' && readSps(o.list[0].track)?.chroma > 1)) && softVideo(o)) o = { ...o, soft: softVideo(o) }; o = await woven(o);
-    if (o !== own && !own.soft) try { return await makeWell(o, opt, hooks); } catch (e) { if (e?.code !== 'codecs') throw e; o = own; } return makeWell(o, opt, hooks);
+    if (o !== own && !own.soft) try { return await makeWell(o, opt, hooks); } catch (e) { if (['cancelled', 'space', 'limit-small'].includes(e?.code)) throw e; console.warn('module', e); o = own; } return makeWell(o, opt, hooks);
   }
   async function makeWell(o, opt, hooks) {
     let one; try { one = await makeOnce(o, opt, hooks); } catch (e) { const soft = e?.code === 'transcode' && !o.soft && softVideo(o); if (!soft) throw e; console.warn('again', e); try { one = await makeOnce(o = { ...o, soft }, opt, hooks); } catch (x) { throw x?.code === 'cancelled' || x?.code === 'space' ? x : e; } } if (!one.lostFrames) return one; // a damaged spot can close the browser's decoder
@@ -1675,7 +1676,7 @@ const Engine = (() => {
     const store = new Store(), byTime = new Map(), sps = v.track.codec === 'h264' && !o.soft ? readSps(v.track) : null, guess = sps?.matrix === 2 && !(sps.h >= 720) ? { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } : null, cutter = new Cutter(plan.box, config.width, config.height), sar = v.track.info.sar;
     const vt = { kind: 'video', codec: 'h264', size: [], key: [], pts: [], dts: [], noDts: true, step: HZ / Math.max(0.1, plan.fps), bytes: 0, info: { w: config.width, h: config.height, rot: o.rot || 0, sar } }, vAt = [];
     const sounds = o.list.slice(1).map(x => { const q = shows(o, x), ids = []; for (let i = 0; i < q.length; i++) if (q[i] >= a && q[i] < to * HZ) ids.push(i); return { x, q, ids, n: 0, at: [] }; }).filter(s => s.ids.length);
-    if (o.blob.size > DISK_FROM) await store.useDisk();
+    if (Math.max(o.blob.size, plan.bitrate * plan.secs / 8) > DISK_FROM) await store.useDisk(); // the new file can be several times the source
     let failed = null, got = 0, keyed = -Infinity, out = [], canvas = null, g = null; const refs = [], middle = Math.floor(want / 2);
     const enc = new (pen ? Pen : VideoEncoder)({
       error: e => { failed ??= e; }, output: (c, meta) => {
@@ -1692,7 +1693,7 @@ const Engine = (() => {
         try {
           const keyFrame = us - keyed >= 2e6; if (keyFrame) keyed = us; const r = f.visibleRect, fits = r && r.width >= (o.w & ~1) && r.height >= (o.h & ~1) && r.width <= o.w && r.height <= o.h, eight = /^(I420|NV12)(P1[02])?$/.test(f.format || '');
           const mark = got === 1 || got === middle + 1, dull = (guess || /P1[02]$/.test(f.format || '')) && fits && eight && direct; if (mark && !dull) refs.push({ t, ...reference(f, o, plan.box) });
-          if (fits && eight && direct) { kept = true; busy++; turn = turn.then(async () => { try { if (failed) return; if (mark && dull) { const W = o.w & ~1, H = o.h & ~1, n = Cutter.frame(await new Cutter({ x: 0, y: 0, w: W, h: H }, W, H).planes(f, guess), us); refs.push({ t, ...reference(n, o, plan.box) }); n.close(); } put(await cutter.planes(f, guess), us, keyFrame); } catch (e) { failed ??= new Problem('pixels', String(e)); } finally { busy--; f.close(); } }); }
+          if (fits && eight && direct) { kept = true; busy++; turn = turn.then(async () => { try { if (failed) return; if (mark && dull) { const W = o.w & ~1, H = o.h & ~1, n = Cutter.frame(await new Cutter({ x: 0, y: 0, w: W, h: H }, W, H).planes(f, guess), us); const mine = reference(n, o, plan.box); n.close(); if (alike(reference(f, o, plan.box).whole, mine.whole) < 0.9) throw new Error('samples'); /* the samples must show the picture the browser itself draws from this frame: colours may differ, shapes may not */ refs.push({ t, ...mine }); } const made = await cutter.planes(f, guess); if (refs.length === 1 && mark && !dull) { const n = Cutter.frame(made, us), k = Math.min(1, 480 / Math.min(made.w, made.h)), t = new OffscreenCanvas(Math.round(made.w * k), Math.round(made.h * k)).getContext('2d', { alpha: false, willReadFrequently: true }); t.drawImage(n, 0, 0, t.canvas.width, t.canvas.height); n.close(); if (wrong(refs[0], mapOf(t, 0, 0, t.canvas.width, t.canvas.height))) throw new Error('samples'); } /* some browsers hand over samples in the wrong places: seen on the first picture, not after the last one */ put(made, us, keyFrame); } catch (e) { failed ??= new Problem('pixels', String(e)); } finally { busy--; f.close(); } }); }
           else { // a frame that does not show its pixels goes over a canvas
             canvas ??= new OffscreenCanvas(config.width, config.height); g ??= canvas.getContext('2d', { alpha: false, willReadFrequently: pen }); const c = plan.box, w = config.width, h = config.height; g.imageSmoothingQuality = 'high'; g.imageSmoothingEnabled = w !== c.w || h !== c.h; paint(g, f, o, c, w, h);
             if (got === 1) { // check the very first picture before spending time on the rest
@@ -1758,13 +1759,20 @@ const Engine = (() => {
   // the calls of VideoDecoder and AudioDecoder, answered by the module
   class SoftDecoder {
     constructor({ output, error }) { this.out = output; this.err = error; this.state = 'unconfigured'; this.decodeQueueSize = 0; this.todo = []; }
-    configure({ soft, a, b }) { this.state = 'configured'; this.soft = soft; this.line = Soft.deck().then(async d => { const r = await d.call('decoder', { ...soft, a, b, rgba: false }); if (r.bad) throw new Problem('no-decode', soft.dec); this.d = d; this.h = r.h; }); this.line.catch(e => this.fail(e)); }
+    configure({ soft, a, b }) { this.state = 'configured'; this.soft = soft; this.line = Soft.deck().then(async d => { const r = await d.call('decoder', { ...soft, a, b, rgba: false, late: true }); if (r.bad) throw new Problem('no-decode', soft.dec); this.d = d; this.h = r.h; }); this.line.catch(e => this.fail(e)); }
     fail(e) { if (this.state === 'closed' || this.failed) return; this.failed = e; this.err(e); }
     decode(c) { let data = c.data; if (!data) { data = new Uint8Array(c.byteLength); c.copyTo(data); } if (this.soft.inTurn) (this.turns ||= []).push(c.timestamp); this.todo.push({ data, pts: c.timestamp, key: c.type === 'key' }); this.decodeQueueSize++; this.line = this.line.then(() => this.go()); this.line.catch(e => this.fail(e)); }
     async go(end) {
       if (this.state === 'closed') return; const list = this.todo.splice(0, this.soft.sound ? 64 : 4); if (!list.length && !end) return; const r = await this.d.call('decode', { h: this.h, list, end: !!end && !this.todo.length }); this.decodeQueueSize -= list.length;
-      for (const f of r.out) { if (this.state === 'closed') return; if (f.half) f.pts = this.last + this.soft.step; else { if (this.turns) { if (!this.turns.length) continue; f.pts = this.turns.shift(); } this.last = f.pts; } this.out(f.rate ? { numberOfFrames: f.n, numberOfChannels: f.ch, sampleRate: f.rate, timestamp: f.pts, copyTo: (to, { planeIndex: k }) => to.set(new Float32Array(f.data.buffer, k * f.n * 4, f.n)), close() { } } : this.frame(f)); }
+      const deep = r.out.some(f => f.deep), out = deep ? r.out.map(f => f.deep ? this.shade(f, r.out.length > 1) : f) : r.out, before = this.shown || Promise.resolve(); for (const f of out) f.catch?.(() => { }); this.shown = before.then(() => this.show(out)); this.shown.catch(() => { }); await (deep && !end ? before : this.shown); // one batch is brought down while the next is read
       if (end && this.todo.length) return this.go(end);
+    }
+    shade(f, many) { // HDR takes far longer to bring down to ordinary colours than to read: a few workers share it
+      const n = Math.max(1, Math.min(navigator.maxTouchPoints > 1 ? 2 : 3, (navigator.hardwareConcurrency || 2) - 1)); let aid = Promise.resolve(this.d); if (many || this.aids) { this.aids ??= []; const at = this.aidAt = ((this.aidAt ?? -1) + 1) % n; aid = this.aids[at] ??= Soft.line().catch(() => this.d); } // one picture alone, for a preview, needs no help
+      return aid.then(l => l.call('shade', { data: f.data, w: f.w, h: f.h, bits: f.deep % 100, trc: f.deep > 100 ? 18 : 16 }, [f.data.buffer])).then(r => ({ ...f, data: r.data }));
+    }
+    async show(out) {
+      for (let f of out) { f = await f; if (this.state === 'closed') return; if (f.half) f.pts = this.last + this.soft.step; else { if (this.turns) { if (!this.turns.length) continue; f.pts = this.turns.shift(); } this.last = f.pts; } this.out(f.rate ? { numberOfFrames: f.n, numberOfChannels: f.ch, sampleRate: f.rate, timestamp: f.pts, copyTo: (to, { planeIndex: k }) => to.set(new Float32Array(f.data.buffer, k * f.n * 4, f.n)), close() { } } : this.frame(f)); }
     }
     frame(f) {
       const hd = f.matrix === 1 || (f.matrix === 2 && f.h >= 720), space = f.matrix === 9 ? { primaries: 'bt2020', transfer: 'bt709', matrix: 'bt2020-ncl' } : hd ? { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709' } : { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m' };
@@ -1772,7 +1780,7 @@ const Engine = (() => {
       return new VideoFrame(f.data, { format: 'I420', codedWidth: f.w, codedHeight: f.h, timestamp: f.pts, colorSpace: { ...space, fullRange: false } });
     }
     flush() { const p = this.line = this.line.then(() => this.go(true)); return p.catch(e => { this.fail(e); throw e; }); }
-    close() { this.state = 'closed'; this.line?.catch(() => { }).then(() => { if (this.h != null) this.d.call('free', { h: this.h }).catch(() => { }); }); }
+    close() { this.state = 'closed'; for (const a of this.aids || []) a.then(l => { if (l !== this.d) l.end(); }); this.line?.catch(() => { }).then(() => { if (this.h != null) this.d.call('free', { h: this.h }).catch(() => { }); }); }
   }
   // the calls of AudioEncoder for browsers that cannot make AAC
   class SoftAac {
@@ -1806,7 +1814,7 @@ const Engine = (() => {
       const k = this.n % this.group, g = Math.floor(this.n / this.group), lane = this.lanes[g % this.lanes.length]; if (!k) this.choose(); const q = this.q; this.n++; this.encodeQueueSize++;
       if (!k && (lane.q !== q || lane.look !== color.join())) { lane.q = q; lane.look = color.join(); lane.line.then(l => l.call('open', { w: this.w, h: this.h, fps: this.fps, qp: q, color, full })).then(r => { if (r.bad) throw new Error('open ' + r.bad); }).catch(e => this.fail(e)); }
       const made = lane.line.then(l => l.call('picture', { data, ms: k * 1000 / this.fps, key: !k, no: g & 1 }, [data.buffer])).then(r => { if (r.bad || !r.data?.length) throw new Error('picture ' + r.bad); const bits = r.data.length * 8; this.spent += bits; this.cost += bits * STEP ** (FINE - q); this.sumq = (this.sumq || 0) + q; this.known++; return r.data; });
-      made.catch(e => this.fail(e)); this.tail = this.tail.then(() => made).then(d => { if (this.state === 'closed' || this.failed) return; this.encodeQueueSize--; if (!k) this.sum = 0; this.sum += d.length; if (k === this.group - 1 || this.n === this.count) this.peak = Math.max(this.peak, this.sum * 8 * this.fps / (k + 1)); this.give(d, us, !k); }).catch(e => this.fail(e));
+      made.catch(e => this.fail(e)); this.tail = this.tail.then(() => made).then(d => { if (this.state === 'closed' || this.failed) return; this.encodeQueueSize--; const W = Math.max(1, Math.round(this.fps)), win = this.win ??= []; win.push(d.length); this.sum = (this.sum || 0) + d.length; if (win.length > W) this.sum -= win.shift(); this.peak = Math.max(this.peak, this.sum * 8 * this.fps / W); /* the most bits in any one second, which is what a level limits; one group, or its first picture alone, says too much */ this.give(d, us, !k); }).catch(e => this.fail(e));
     }
     give(d, us, key) {
       const l = nalsOf(d), keep = []; for (const n of l) { const t = n[0] & 31; if (t === 7) this.sps ??= n.slice(); else if (t === 8) this.pps ??= n.slice(); else if (t !== 9 && t !== 6) keep.push(u32(n.length), n); }
@@ -2493,9 +2501,10 @@ const Photo = (() => {
     const kinds = pick(outs.map(k => [video0 && k !== 'mp4' ? 'เสียง ' + OUTS[k][0] : OUTS[k][0], k]), v => { S.out = v; if (isSound() && !keepRate(v)) S.rate ||= 320; else if (isSound()) S.rate = 0; tune(); refresh(); }, 'ชนิดไฟล์'), kindRow = outs.length > 1 ? row('ชนิดไฟล์', kinds) : null, isSound = () => !photo && S.out !== 'mp4';
     const setCrop = size ? cropper(stage, size, box, () => refresh()) : null, ratios = size ? pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }, 'ครอป') : null; ratios?.mark(null); const cropRow = size ? row('ครอป', ratios) : null;
     const rates = pick([], v => { S.rate = v; S.rated = true; rates.mark(v); refresh(); }, 'คุณภาพเสียง'), rateRow = row('คุณภาพเสียง', rates);
-    const now = photo ? size.w * size.h * 1.2 : video0 && o.raw ? src.size : video0 ? o.blob.size : 0, caps = (photo ? [5, 2, 1] : [100, 60, 30, 10]).filter(v => v * 1e6 < now).slice(0, 3), memo = photo ? 'photo-cap' : 'clip-cap'; let last = photo ? 1 : 60; try { last = +localStorage.getItem(memo) || last; } catch { }
+    const now = photo ? size.w * size.h * 1.2 : video0 && o.raw ? src.size : video0 ? o.blob.size : 0, capsFor = n => (photo ? [5, 2, 1] : [100, 60, 30, 10]).filter(v => v * 1e6 < n).slice(0, 3); let caps = capsFor(now); const memo = photo ? 'photo-cap' : 'clip-cap'; let last = photo ? 1 : 60; try { last = +localStorage.getItem(memo) || last; } catch { }
     const own = h('input', { type: 'number', id: id + 'mb', min: photo ? 0.05 : 1, max: 4000, step: 'any', inputMode: photo ? 'decimal' : 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
     const sizes = pick([['ไม่จำกัด', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }, 'ขนาดไฟล์ไม่เกิน'); if (photo) sizes.firstChild.textContent = 'ชัดที่สุด'; sizes.append(ownBox); sizes.mark(0);
+    const offer = n => { const l = capsFor(n); if (l.join() === caps.join() || document.activeElement === own) return; caps = l; sizes.fill([['ไม่จำกัด', 0], ...caps.map(v => [v + ' MB', v])]); sizes.append(ownBox); if (S.cap && own.value === '' && !caps.includes(S.cap)) own.value = S.cap; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : S.cap); }; // pictures made again can come out larger than the source, and the sizes on offer go by that
     const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(photo ? Math.round(+own.value * 100) / 100 || 0 : Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem(memo, v); } catch { } setCap(v); };
     c.take = t => { if (outs.includes(t.out)) S.out = t.out; const own0 = !photo && keepRate(S.out); S.rate = own0 && !t.rated ? 0 : t.rate || (own0 ? 0 : 320); S.rated = !!t.rated; /* a rate nobody chose must not make sound again that this file can keep */ own.value = t.cap && !caps.includes(t.cap) ? t.cap : ''; tune(); setCap(t.cap); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกไฟล์', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.mode === mode && k.take?.(S));
     const sizeRow = size ? h('div', { className: 'row' }, h('p', { textContent: 'ขนาดไฟล์' }), sizes) : null, avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
@@ -2529,7 +2538,7 @@ const Photo = (() => {
       else if (isSound()) { put(L, clock(w.to - w.from), w.cut ? clock(w.from) + ' ถึง ' + clock(w.to) : ''); put(P, sound0 ? khz(w.kbps && w.out !== 'wav' && w.out !== 'flac' ? Math.min(a0.rate, 48000) : a0.rate) : 'ไม่มีภาพ', sound0 ? (OUTS[w.out][0] === o.label ? chans(a0.ch) : 'จาก ' + o.label) : ''); put(B, w.make ? '~' + mb(soundBytes(w)) : was, w.make ? 'จาก ' + was : ''); }
       else {
         const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
-        if (w.enc) { const p = Engine.plan(o, w), rate = p.fps > o.fps * 1.5 ? +p.fps.toFixed(2) + ' FPS' : RATE(o), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), two(dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + codecName : 'H.264', rate)); if (p.fine) learn(w); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
+        offer(w.enc ? Math.max(now, guess(w.from, w.to, w.crop)) : now); if (w.enc) { const p = Engine.plan(o, w), rate = p.fps > o.fps * 1.5 ? +p.fps.toFixed(2) + ' FPS' : RATE(o), turned = (o.rot || 0) % 180, a = turned ? p.h : p.w, b = turned ? p.w : p.h; ok = !(w.limit && p.small); put(P, dims(a, b), two(dims(a, b) !== whole ? 'จาก ' + whole : o.codec !== 'h264' ? 'H.264 จาก ' + codecName : 'H.264', rate)); if (p.fine) learn(w); put(B, w.over ? 'ไม่เกิน ' + Math.round(w.limit / 1e6) + ' MB' : '~' + mb(guess(w.from, w.to, w.crop)), 'จาก ' + was); }
         else { put(P, whole, two(codecName, RATE(o))); const n = w.cut ? Engine.cutBytes(o, w.from, w.to) : o.blob.size; put(B, mb(n), mb(n) === was ? '' : 'จาก ' + was); }
       }
       if (c.busy) return; say.className = ok ? 'say' : 'say bad'; say.textContent = ok ? '' : PROBLEM['limit-small'](); const idle = !w.make && src.same === w.out && src.named; main.textContent = w.make ? doing(w) : idle ? 'เป็น ' + OUTS[w.out][0] + ' อยู่แล้ว' : 'บันทึก ' + OUTS[w.out][0]; main.disabled = !ok || idle; c.ready = ok; all();
@@ -2544,14 +2553,14 @@ const Photo = (() => {
         await inLine(async () => {
           if (gone()) return; pct.textContent = '0%';
           await Work.run(mine, async () => {
-            let most = 0, turn = 1; const hooks = { cancelled: gone, progress: (p, round = turn) => { if (gone()) return; if (round !== turn) { turn = round; most = 0; } Work.move(mine, p); p = most = Math.max(most, p); bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }, shift = video0 && hasSound ? Math.max(0, (o.t0 - o.list[1].times.start) / 90000) : 0;
-            const x = photo ? await Photo.make(o, w, hooks) : isSound() ? video0 && !w.kbps ? await Engine.lift(o, { from: w.from, to: w.cut ? w.to : undefined }, hooks) : await Engine.sound(sound0 ? o : { file: src.file, seconds: long + shift, kbps: 0, nth: o.list[1].track.nth }, { out: w.out, kbps: w.kbps, from: w.from + shift, to: w.cut ? w.to + shift : undefined }, hooks) : w.enc ? await Engine.make(o, w, hooks) : await Engine.cut(o, w.from, w.to, hooks);
+            let most = 0, turn = 1; const hooks = { cancelled: gone, progress: (p, round = turn) => { if (gone()) return; if (round !== turn) { turn = round; most = 0; } Work.move(mine, p); p = most = Math.max(most, p); bar.style.width = p * 100 + '%'; c.mark.textContent = Math.floor(p * 100) + '%'; pct.textContent = Math.floor(p * 100) + '%' + (round > 1 ? ' รอบที่ ' + round : ''); } }, shift = video0 && hasSound ? (o.t0 - o.list[1].times.start) / 90000 : 0 /* below 0 where the sound begins after the pictures */;
+            if (isSound() && w.cut && w.to + shift <= 0) throw new Engine.Problem('no-sound'); if (photo) await c.wake(gone); const x = photo ? await Photo.make(o, w, hooks) : isSound() ? video0 && !w.kbps ? await Engine.lift(o, { from: w.from, to: w.cut ? w.to : undefined }, hooks) : await Engine.sound(sound0 ? o : { file: src.file, seconds: long + shift, kbps: 0, nth: o.list[1].track.nth }, { out: w.out, kbps: w.kbps, from: Math.max(0, w.from + shift), to: w.cut ? w.to + shift : undefined }, hooks) : w.enc ? await Engine.make(o, w, hooks) : await Engine.cut(o, w.from, w.to, hooks);
             if (gone()) { x.drop?.(); return; } const name = base + (w.cut ? '_cut' : '') + (w.crop ? '_crop' : '') + (w.over || (photo && w.limit) ? '_' + S.cap + 'mb' : '') + (w.avc && !w.crop && !w.over ? '_h264' : '') + '.' + OUTS[w.out][1], figs2 = facts(x, w), z = figs2.z;
             await remember(x, { name, mode: isSound() ? 'sound' : mode, r: z ? z.w / z.h : 0, figs: figs2.map(f => [f.t, f.v.textContent, f.s.textContent]), pic: small(c.pic) }, hooks); if (o.disk && x.disk) Engine.Kept.set(o.disk, null); if (gone()) { x.drop?.(); return; } finished(x, w, name, figs2);
           });
         }); c.busy = false; if (!c.done) refresh();
       } catch (e) { c.busy = false; if (c.gone) return; if (halt) refresh(); else { console.error(e); refresh(); say.className = 'say bad'; say.textContent = e?.code === 'left' ? LEFT : explain(e); if (e?.code === 'left') { main.textContent = 'เริ่มใหม่'; seen = true; } } }
-      finally { Work.end(mine); c.mark.textContent = c.done ? '✓' : ''; c.el.classList.remove('busy'); tools.inert = stage.inert = false; main.hidden = false; going.hidden = true; all(); if (seen && cur === c) say.scrollIntoView({ block: 'nearest' }); }
+      finally { Work.end(mine); c.mark.textContent = c.done ? '✓' : ''; c.el.classList.remove('busy'); ease(); tools.inert = stage.inert = false; main.hidden = false; going.hidden = true; all(); if (seen && cur === c) say.scrollIntoView({ block: 'nearest' }); }
     }
 
     // the finished file takes the place of the editor; going back keeps every choice
@@ -2572,10 +2581,14 @@ const Photo = (() => {
     c.group = () => { label(group); c.group2?.(); every.hidden = clips.filter(k => k.take && k.mode === mode).length < 2 || !(S.cap || S.out !== outs[0] || (isSound() && S.rate !== (keepRate(S.out) ? 0 : 320))); }; c.run = run; group.onclick = () => together(group, say);
 
     const tools = h('div', { className: 'tools' }, kindRow, cropRow, sizeRow, rateRow, avcRow, cant, every), left = h('div', { className: 'left' }, stage, photo ? null : h('div', {}, under, times)), side = h('div', { className: 'side' }, tools, figs, h('div', { className: 'does' }, main, going, say, group)); c.el.append(left, side); tune(); refresh();
-    if (photo) { Photo.still(o, pic); cover(c.pic, pic); }
+    if (photo) {
+      Photo.still(o, pic); cover(c.pic, pic); // many large photos do not fit in a phone's memory together: the preview stays, the pixels are read again when they are needed
+      c.awake = () => c.busy || !o.parts.length ? 0 : o.w * o.h; c.nap = () => { o.drop(); o.parts = []; o.drops = []; }; c.wake = async gone => { if (o.parts.length) return; const n = await Photo.open(o.file, o.kind, { cancelled: gone }); if (c.gone) return n.drop(); o.parts = n.parts; o.drops = n.drops; }; ease(c);
+    }
     else if (sound0) { if (!o.cover) { const g = c.pic.getContext('2d'); drawWave(g, 172, 90, 1, '#2743e3'); } }
     else Engine.canEncode(o).then(k => { S.stills = k.why !== 'browser' && k.why !== 'decode'; look(0); if (k.ok) return; weak = true; if (S.ratio != null) { ratios.mark(null); setCrop(null); } S.ratio = null; S.cap = 0; S.avc = false; tune(); refresh(); });
   }
+  const ease = keep => { let n = clips.reduce((s, k) => s + (k.awake?.() || 0), 0); for (const k of clips) { if (n <= 1e8) return; const m = k !== keep && k.awake?.(); if (m) { k.nap(); n -= m; } } };
   const cover = (to, from) => { const fw = from.naturalWidth || from.width, fh = from.naturalHeight || from.height, k = Math.max(to.width / fw, to.height / fh), w = fw * k, ht = fh * k; to.getContext('2d').drawImage(from, (to.width - w) / 2, (to.height - ht) / 2, w, ht); };
   function label(b) { const todo = clips.filter(k => k.pending?.()).length, files = clips.filter(k => k.file?.()).length, busy = clips.some(k => k.busy); b.hidden = clips.length < 2 || todo + files < 2 || (!todo && onHome && clips.reduce((n, k) => n + (k.file?.()?.blob.size || 0), 0) > SHARE_MAX); b.disabled = busy; b.textContent = todo ? 'แปลงทุกไฟล์' : 'บันทึกทุกไฟล์'; }
   // every file at once: first make what still has to be made, then save them all
