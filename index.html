@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261230214735">
+<meta name="build" content="20261230222001">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -2020,7 +2020,7 @@ const Photo = (() => {
   async function extras(file, kind) {
     const o = { exif: null, icc: null, lossless: ['png', 'bmp', 'tiff', 'psd', 'svg', 'ico', 'gif', 'pnm', 'pcx', 'tga', 'dds'].includes(kind) }, tiff = d => { if (d?.length > 8 && /^(II|MM)$/.test(chars(d, 0, 2))) o.exif = readExif(d); };
     try {
-      if (kind === 'jpeg') { const icc = []; for (let p = 2; p + 4 < file.size;) { const h = await bytes(file, p, p + 4); if (h[0] !== 0xff) break; if (h[1] === 0xff) { p++; continue; } const n = r16(h, 2); if (h[1] === 0xda) break; if (h[1] === 0xe1 || h[1] === 0xe2) { const d = await bytes(file, p + 4, p + 2 + n); if (h[1] === 0xe1 && !o.exif && chars(d, 0, 6) === 'Exif\0\0') tiff(d.slice(6)); if (h[1] === 0xe2 && chars(d, 0, 12) === 'ICC_PROFILE\0') icc[d[12]] = d.slice(14); } p += 2 + n; } if (icc.length) o.icc = cat(icc.filter(Boolean)); }
+      if (kind === 'jpeg') { const icc = []; for (let p = 2; p + 4 < file.size;) { const h = await bytes(file, p, p + 4); if (h[0] !== 0xff) break; if (h[1] === 0xff) { p++; continue; } const n = r16(h, 2); if (h[1] === 0xda) break; if (h[1] >= 0xc0 && h[1] <= 0xc2) { const d = await bytes(file, p + 4, p + 2 + n); if (d[5] === 3 && d[7] < 0x33) o.sub = [d[7] >> 4, d[7] & 15]; } if (h[1] === 0xe1 || h[1] === 0xe2) { const d = await bytes(file, p + 4, p + 2 + n); if (h[1] === 0xe1 && !o.exif && chars(d, 0, 6) === 'Exif\0\0') tiff(d.slice(6)); if (h[1] === 0xe2 && chars(d, 0, 12) === 'ICC_PROFILE\0') icc[d[12]] = d.slice(14); } p += 2 + n; } if (icc.length) o.icc = cat(icc.filter(Boolean)); }
       else if (kind === 'png') { for (let p = 8; p + 8 < file.size;) { const h = await bytes(file, p, p + 8), n = r32(h, 0), t = chars(h, 4, 4), get = () => bytes(file, p + 8, p + 8 + n); if (t === 'eXIf') tiff(await get()); else if (t === 'iCCP') { const d = await get(), z = d.indexOf(0); o.icc = await unzip(d.subarray(z + 2)); } else if (t === 'cICP') { const d = await get(); if (d[0] === 12 || d[0] === 9) o.icc = P3(); } else if (t === 'IEND') break; p += 12 + n; } }
       else if (kind === 'webp') { for (let p = 12; p + 8 < file.size;) { const h = await bytes(file, p, p + 8), n = h[4] + (h[5] << 8) + (h[6] << 16) + h[7] * 2 ** 24, t = chars(h, 0, 4), get = () => bytes(file, p + 8, p + 8 + n); if (t === 'EXIF') { const d = await get(); tiff(chars(d, 0, 4) === 'Exif' ? d.slice(6) : d); } else if (t === 'ICCP') o.icc = await get(); else if (t === 'VP8L') o.lossless = true; p += 8 + n + (n & 1); } }
       else if (kind === 'heic' || kind === 'avif') { const m = o.heif = await heif(file); o.icc = m.icc || (m.nclx && (m.nclx[0] === 12 || m.nclx[0] === 9) ? P3() : null); const e = m.items.find(i => i.type === 'Exif'); if (e) { const d = await m.data(e); tiff(d.slice(4 + r32(d, 0))); } }
@@ -2132,7 +2132,7 @@ const Photo = (() => {
   }
   const MIME = { jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', heic: 'image/heic', avif: 'image/avif', tiff: 'image/tiff', psd: 'image/vnd.adobe.photoshop', jp2: 'image/jp2', ico: 'image/x-icon', svg: 'image/svg+xml', jxl: 'image/jxl' };
   async function open(file, kind, hooks = {}) {
-    const x = await extras(file, kind), o = { file, kind, label: LABEL[kind], exif: x.exif, lossless: x.lossless, space: 'srgb', icc: null, parts: [], drops: [] }, space = spaceOf(x.icc);
+    const x = await extras(file, kind), o = { file, kind, label: LABEL[kind], exif: x.exif, lossless: x.lossless, sub: x.sub, icc0: x.icc, space: 'srgb', icc: null, parts: [], drops: [] }, space = spaceOf(x.icc);
     o.drop = () => { o.drops.forEach(f => f()); o.parts.forEach(p => p.src.close?.()); };
     try {
       if (kind === 'raw') return await rawOpen(o, x.exif, hooks);
@@ -2178,11 +2178,11 @@ const Photo = (() => {
     let top = 16; while (!bits[top]) top--; bits[top]--; const vals = []; for (let l = 1; l <= 32; l++) for (let v = 0; v < 256; v++) if (size[v] === l) vals.push(v); return [Array.from(bits.subarray(1, 17)), Uint8Array.from(vals)];
   }
   class Jpeg {
-    constructor(w, h, q, { half = false, icc = null, exif = null, count = false, tabs = null } = {}) {
-      this.w = w; this.half = half; if (count) this.freq = [0, 1, 2, 3].map(() => new Uint32Array(256)); const T = tabs || STD; this.hd = [huff(...T[0]), huff(...T[2])]; this.ha = [huff(...T[1]), huff(...T[3])]; const s = q < 50 ? 5000 / q : 200 - 2 * q, tab = t => t.map(v => Math.max(1, Math.min(255, Math.floor((v * s + 50) / 100)))), y = tab(QY), c = tab(QC); this.div = [y, c].map(t => Float32Array.from(t, (v, i) => 1 / (v * SCALE[i >> 3] * SCALE[i & 7] * 8)));
+    constructor(w, h, q, { half = false, icc = null, exif = null, count = false, tabs = null, qt = null, samp = [half ? 2 : 1, half ? 2 : 1], nc = 3 } = {}) {
+      this.w = w; this.half = half; if (count) this.freq = [0, 1, 2, 3].map(() => new Uint32Array(256)); const T = tabs || STD; this.hd = [huff(...T[0]), huff(...T[2])]; this.ha = [huff(...T[1]), huff(...T[3])]; const s = q < 50 ? 5000 / q : 200 - 2 * q, tab = t => t.map(v => Math.max(1, Math.min(255, Math.floor((v * s + 50) / 100)))), [y, c] = qt || [tab(QY), tab(QC)]; this.div = [y, c].map(t => Float32Array.from(t, (v, i) => 1 / (v * SCALE[i >> 3] * SCALE[i & 7] * 8)));
       this.out = new Uint8Array(1 << 20); this.n = 0; this.parts = []; this.size = 0; this.acc = 0; this.bits = 0; this.pred = [0, 0, 0]; const seg = (m, ...k) => { const b = cat(k); return [new Uint8Array([255, m]), b16(b.length + 2), b]; }, head = [new Uint8Array([255, 0xd8])];
       if (exif) head.push(...seg(0xe1, asc('Exif\0\0'), exif)); else head.push(...seg(0xe0, asc('JFIF\0'), new Uint8Array([1, 1, 0, 0, 1, 0, 1, 0, 0]))); if (icc) { const m = 65000, n = Math.ceil(icc.length / m); for (let i = 0; i < n; i++) head.push(...seg(0xe2, asc('ICC_PROFILE\0'), new Uint8Array([i + 1, n]), icc.subarray(i * m, i * m + m))); }
-      const z = t => Uint8Array.from(ZZ, i => t[i]); head.push(...seg(0xdb, new Uint8Array([0]), z(y), new Uint8Array([1]), z(c)), ...seg(0xc0, new Uint8Array([8]), b16(h), b16(w), new Uint8Array([3, 1, half ? 0x22 : 0x11, 0, 2, 0x11, 1, 3, 0x11, 1])), ...seg(0xc4, ...[0, 1].flatMap(i => [new Uint8Array([i]), Uint8Array.from(T[i * 2][0]), T[i * 2][1], new Uint8Array([16 + i]), Uint8Array.from(T[i * 2 + 1][0]), T[i * 2 + 1][1]])), ...seg(0xda, new Uint8Array([3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]))); this.put(cat(head)); this.b = new Float32Array(64); this.z = new Int32Array(64);
+      const z = t => Uint8Array.from(ZZ, i => t[i]); head.push(...seg(0xdb, new Uint8Array([0]), z(y), ...(nc > 1 ? [new Uint8Array([1]), z(c)] : [])), ...seg(0xc0, new Uint8Array([8]), b16(h), b16(w), new Uint8Array([nc, 1, samp[0] * 16 + samp[1], 0, 2, 0x11, 1, 3, 0x11, 1].slice(0, 1 + nc * 3))), ...seg(0xc4, ...[0, 1].slice(0, nc > 1 ? 2 : 1).flatMap(i => [new Uint8Array([i]), Uint8Array.from(T[i * 2][0]), T[i * 2][1], new Uint8Array([16 + i]), Uint8Array.from(T[i * 2 + 1][0]), T[i * 2 + 1][1]])), ...seg(0xda, new Uint8Array(nc > 1 ? [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0] : [1, 1, 0, 0, 63, 0]))); this.put(cat(head)); this.b = new Float32Array(64); this.z = new Int32Array(64);
     }
     put(d) { this.parts.push(d); this.size += d.length; }
     // rows: a multiple of 8 (16 with half colour), except for the last strip
@@ -2198,8 +2198,12 @@ const Photo = (() => {
         const a0 = b[k], a1 = b[k + s], a2 = b[k + 2 * s], a3 = b[k + 3 * s], a4 = b[k + 4 * s], a5 = b[k + 5 * s], a6 = b[k + 6 * s], a7 = b[k + 7 * s], t0 = a0 + a7, t7 = a0 - a7, t1 = a1 + a6, t6 = a1 - a6, t2 = a2 + a5, t5 = a2 - a5, t3 = a3 + a4, t4 = a3 - a4; const c0 = t0 + t3, c3 = t0 - t3, c1 = t1 + t2, c2 = t1 - t2, z1 = (c2 + c3) * 0.707106781; b[k] = c0 + c1; b[k + 4 * s] = c0 - c1; b[k + 2 * s] = c3 + z1; b[k + 6 * s] = c3 - z1;
         const d0 = t4 + t5, d1 = t5 + t6, d2 = t6 + t7, z5 = (d0 - d2) * 0.382683433, z2 = 0.5411961 * d0 + z5, z4 = 1.306562965 * d2 + z5, z3 = d1 * 0.707106781, z11 = t7 + z3, z13 = t7 - z3; b[k + 5 * s] = z13 + z2; b[k + 3 * s] = z13 - z2; b[k + s] = z11 + z4; b[k + 7 * s] = z11 - z4; } }
       let last = 0; for (let i = 0; i < 64; i++) { const q = ZZ[i], v = b[q] * div[q], n = v < 0 ? (v - 0.5) | 0 : (v + 0.5) | 0; z[i] = n; if (n) last = i; }
-      if (this.n > this.out.length - 1024) { this.put(this.out.slice(0, this.n)); this.n = 0; } const d = z[0] - this.pred[comp], hd = this.hd[tab], ha = this.ha[tab]; this.pred[comp] = z[0]; const size = v => 32 - Math.clz32(v < 0 ? -v : v); let k = size(d);
-      if (this.freq) { const fa = this.freq[tab * 2 + 1]; this.freq[tab * 2][k]++; for (let i = 1, run = 0; i <= last; i++) { const v = z[i]; if (!v) { run++; continue; } while (run > 15) { fa[0xf0]++; run -= 16; } fa[run * 16 + size(v)]++; run = 0; } if (last < 63) fa[0]++; return; } this.bit(hd.code[k], hd.len[k]); if (k) this.bit(d < 0 ? d + (1 << k) - 1 : d, k);
+      this.emit(comp, tab, last);
+    }
+    keep(from, at, comp, way) { const z = this.z; let last = 0; for (let i = 0; i < 64; i++) { const k = way[i], v = z[i] = k < 0 ? -from[at - k - 1] : from[at + k]; if (v) last = i; } this.emit(comp, comp ? 1 : 0, last); } // a block of the source as it is, turned at most
+    emit(comp, tab, last) {
+      const z = this.z; if (this.n > this.out.length - 1024) { this.put(this.out.slice(0, this.n)); this.n = 0; } const d = z[0] - this.pred[comp], hd = this.hd[tab], ha = this.ha[tab]; this.pred[comp] = z[0]; const size = v => 32 - Math.clz32(v < 0 ? -v : v); let k = size(d); if (k > 11) throw new Error('jpeg');
+      if (this.freq) { const fa = this.freq[tab * 2 + 1]; this.freq[tab * 2][k]++; for (let i = 1, run = 0; i <= last; i++) { const v = z[i]; if (!v) { run++; continue; } while (run > 15) { fa[0xf0]++; run -= 16; } const n = size(v); if (n > 10) throw new Error('jpeg'); fa[run * 16 + n]++; run = 0; } if (last < 63) fa[0]++; return; } this.bit(hd.code[k], hd.len[k]); if (k) this.bit(d < 0 ? d + (1 << k) - 1 : d, k);
       for (let i = 1, run = 0; i <= last; i++) { const v = z[i]; if (!v) { run++; continue; } while (run > 15) { this.bit(ha.code[0xf0], ha.len[0xf0]); run -= 16; } k = size(v); const s = run * 16 + k; this.bit(ha.code[s], ha.len[s]); this.bit(v < 0 ? v + (1 << k) - 1 : v, k); run = 0; } if (last < 63) this.bit(ha.code[0], ha.len[0]);
     }
     bit(v, n) { let acc = (this.acc << n) | v, bits = this.bits + n; while (bits >= 8) { const o = (acc >> (bits - 8)) & 255; this.out[this.n++] = o; if (o === 255) this.out[this.n++] = 0; bits -= 8; } this.acc = acc & ((1 << bits) - 1); this.bits = bits; }
@@ -2207,6 +2211,84 @@ const Photo = (() => {
     get tabs() { const t = this.freq.map((f, i) => codes(f, i & 1)); return t.every(Boolean) ? t : null; }
     get total() { return this.size + this.n; }
     end() { if (this.bits) this.bit((1 << (8 - this.bits)) - 1, 8 - this.bits); this.put(this.out.slice(0, this.n)); this.put(new Uint8Array([255, 0xd9])); return new Blob(this.parts, { type: 'image/jpeg' }); }
+  }
+
+  /* ---------- cropping a JPEG from what the file itself holds: its waves (DCT), not pixels that went through a canvas ---------- */
+  const NAT = Uint8Array.from(ZZ), COS = Float32Array.from({ length: 64 }, (_, i) => Math.cos(((i & 7) * 2 + 1) * (i >> 3) * Math.PI / 16) * (i >> 3 ? 0.5 : Math.SQRT1_2 / 2)); // COS[u * 8 + x]
+  // the waves of a JPEG, in the order of the file, 64 whole numbers a block; `want` says which blocks to keep: { x, y, w, h } in groups (MCU). Null for kinds that are left to the browser.
+  async function waves(d, pick, cancelled) {
+    const qt = [], hd = [], ha = []; let F = null, gap = 0, eobrun = 0, prog = false, win = null, seen = 0; const table = (counts, vals) => { const look = new Uint16Array(65536); let c = 0, k = 0; for (let l = 1; l <= 16; l++) { for (let i = 0; i < counts[l - 1]; i++, c++) { const a = c << (16 - l); if (a > 65535) return null; look.fill(l << 8 | vals[k++], a, a + (1 << (16 - l))); } c <<= 1; } return look; };
+    for (let p = 2; p + 4 <= d.length;) {
+      if (d[p] !== 0xff) return null; const m = d[p + 1]; if (m === 0xff) { p++; continue; } if (m === 0xd9) break; const n = r16(d, p + 2), e = p + 2 + n; let q = p + 4; if (e > d.length) break;
+      if (m === 0xdb) while (q < e) { const t = d[q++], o = new Uint16Array(64); for (let i = 0; i < 64; i++) { o[i] = t >> 4 ? r16(d, q) : d[q]; q += t >> 4 ? 2 : 1; } if (t >> 4 && o.some(v => v > 255)) return null; qt[t & 15] = o; }
+      else if (m === 0xc4) while (q < e) { const t = d[q++], c = d.subarray(q, q + 16), s = c.reduce((a, b) => a + b, 0), k = table(c, d.subarray(q + 16, q + 16 + s)); if (!k) return null; (t >> 4 ? ha : hd)[t & 15] = k; q += 16 + s; }
+      else if (m === 0xdd) gap = r16(d, q);
+      else if (m === 0xee && chars(d, q, 5) === 'Adobe' && d[q + 11] !== 1) return null;
+      else if (m === 0xc0 || m === 0xc1 || m === 0xc2) {
+        if (F || d[q] !== 8) return null; prog = m === 0xc2; F = { h: r16(d, q + 1), w: r16(d, q + 3), comps: [] }; const nc = d[q + 5]; if ((nc !== 1 && nc !== 3) || !F.w || !F.h) return null; for (let i = 0; i < nc; i++) F.comps.push({ id: d[q + 6 + i * 3], h: d[q + 7 + i * 3] >> 4, v: d[q + 7 + i * 3] & 15, tq: d[q + 8 + i * 3], pred: 0 });
+        const [y, u, v] = F.comps; if (nc === 1) y.h = y.v = 1; else if (y.h > 2 || y.v > 2 || !y.h || !y.v || u.h !== 1 || u.v !== 1 || v.h !== 1 || v.v !== 1 || (y.id === 82 && u.id === 71)) return null; F.mx = y.h * 8; F.my = y.v * 8; F.cols = Math.ceil(F.w / F.mx); F.rows = Math.ceil(F.h / F.my);
+        win = pick(F); if (!win) return null; if (prog) win = { x: 0, y: 0, w: F.cols, h: F.rows }; F.win = win; if (win.w * win.h * 64 * (y.h * y.v + (nc > 1 ? 2 : 0)) > 9e7) return null;
+        for (const c of F.comps) { c.bw = win.w * c.h; c.bh = win.h * c.v; c.across = Math.ceil(Math.ceil(F.w * c.h / y.h) / 8); c.down = Math.ceil(Math.ceil(F.h * c.v / y.v) / 8); c.z = new Int16Array(c.bw * c.bh * 64); }
+      } else if (m >= 0xc3 && m <= 0xcf && m !== 0xc8) return null;
+      if (m !== 0xda) { p = e; continue; }
+      if (!F) return null; const ns = d[q++], list = []; for (let i = 0; i < ns; i++, q += 2) { const c = F.comps.find(c => c.id === d[q]); if (!c) return null; c.hd = hd[d[q + 1] >> 4]; c.ha = ha[d[q + 1] & 15]; list.push(c); } const from = d[q], to = d[q + 1], hi = d[q + 2] >> 4, lo = d[q + 2] & 15; p = e; if (!prog) seen += ns; for (const c of list) if (prog ? (from ? !c.ha : !hi && !c.hd) : !c.hd || !c.ha) return null;
+      let acc = 0, bits = 0, out = 0; const fill = () => { while (bits <= 16) { let b = 0; if (p < d.length) { b = d[p]; if (b === 0xff) { if (d[p + 1] === 0) p += 2; else { b = 0; out++; } } else p++; } else out++; acc = (acc << 8 | b) >>> 0; bits += 8; } };
+      // `acc` holds the next bits at its low end, `bits` of them
+      const code = t => { if (bits < 16) fill(); const v = t[(acc >>> (bits - 16)) & 0xffff]; if (!v) throw new Error('code'); bits -= v >> 8; return v & 255; }, get = n => { if (!n) return 0; if (bits < n) fill(); bits -= n; return (acc >>> bits) & ((1 << n) - 1); }, value = n => { const v = get(n); return n && v < 1 << (n - 1) ? v - (1 << n) + 1 : v; };
+      const spare = new Int16Array(64), block = (c, z, a) => {
+        if (!prog) { const s = code(c.hd); if (s > 11) throw new Error('size'); c.pred += value(s); z[a] = c.pred; for (let k = 1; k < 64;) { const rs = code(c.ha), s = rs & 15; if (!s) { if (rs < 0xf0) break; k += 16; continue; } k += rs >> 4; if (k > 63) throw new Error('run'); z[a + k++] = value(s); } return; }
+        if (!from) { if (!hi) { c.pred += value(code(c.hd)); z[a] = c.pred * (1 << lo); } else if (get(1)) z[a] |= 1 << lo; return; }
+        if (!hi) { if (eobrun) { eobrun--; return; } for (let k = from; k <= to;) { const rs = code(c.ha), r = rs >> 4, s = rs & 15; if (!s) { if (r < 15) { eobrun = (1 << r) - 1 + get(r); break; } k += 16; continue; } k += r; if (k > 63) throw new Error('run'); z[a + k++] = value(s) * (1 << lo); } return; }
+        const one = 1 << lo; let k = from; const fix = i => { if (get(1) && !(z[i] & one)) z[i] += z[i] > 0 ? one : -one; };
+        if (!eobrun) for (; k <= to; k++) { const rs = code(c.ha), s = rs & 15; let r = rs >> 4, v = 0; if (s) v = get(1) ? one : -one; else if (r < 15) { eobrun = (1 << r) + get(r); break; } for (; k <= to; k++) { const i = a + k; if (z[i]) fix(i); else if (!r--) { if (v) z[i] = v; break; } } }
+        if (eobrun) { for (; k <= to; k++) if (z[a + k]) fix(a + k); eobrun--; }
+      };
+      const alone = ns === 1, c0 = list[0], X = alone ? c0.across : F.cols, Y = alone ? c0.down : F.rows, end = prog || ns < F.comps.length ? Y : Math.min(Y, alone ? win.y + win.h : win.y + win.h); let left = gap || Infinity; eobrun = 0; for (const c of F.comps) c.pred = 0;
+      const put = (c, bx, by) => { bx -= win.x * c.h; by -= win.y * c.v; if (bx >= 0 && by >= 0 && bx < c.bw && by < c.bh) block(c, c.z, (by * c.bw + bx) * 64); else { spare.fill(0); block(c, spare, 0); } };
+      for (let y = 0; y < end; y++) { for (let x = 0; x < X; x++) {
+        if (!left) { acc = bits = out = 0; eobrun = 0; while (p + 1 < d.length && !(d[p] === 0xff && d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7)) { if (d[p] === 0xff && d[p + 1] !== 0 && d[p + 1] !== 0xff) return null; p++; } p += 2; for (const c of F.comps) c.pred = 0; left = gap; } left--;
+        if (alone) put(c0, x, y); else for (const c of list) for (let j = 0; j < c.v; j++) for (let i = 0; i < c.h; i++) put(c, x * c.h + i, y * c.v + j);
+        if (out > 8) return null; // the file ends too soon: the browser knows what to show then
+      } if (!(y & 15)) { if (cancelled()) throw new Problem('cancelled'); await tick(); } }
+      if (!prog && seen >= F.comps.length) break; while (p + 1 < d.length && !(d[p] === 0xff && d[p + 1] !== 0 && d[p + 1] !== 0xff && !(d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7))) p++;
+    }
+    if (!F || (!prog && seen < F.comps.length)) return null; for (const c of F.comps) if (!(c.q = qt[c.tq])) return null; const [, u, v] = F.comps; return u && u.q.some((n, i) => n !== v.q[i]) ? null : F;
+  }
+  const TURN = t => ({ swap: t > 4, fx: [2, 3, 7, 8].includes(t), fy: [3, 4, 6, 7].includes(t) }); // how the upright picture lies in the file: sides changed over, and which way each side of the stored picture runs
+  // A cut that starts on a group of blocks keeps the very numbers of the file. Any other cut is drawn again from the waves, with the colour samples
+  // left where they are and nothing rounded in between, in finer steps than the file has. Null: the way over the canvas has to do.
+  async function direct(o, c, extra, { progress = () => { }, cancelled = () => false } = {}) {
+    const turn = o.exif?.turn > 1 && o.exif.turn < 9 ? o.exif.turn : 1, { swap, fx, fy } = TURN(turn), W = swap ? o.h : o.w, H = swap ? o.w : o.h, lx = swap ? c.h : c.w, ly = swap ? c.w : c.h, x0 = fx ? W - (swap ? c.y : c.x) - lx : swap ? c.y : c.x, y0 = fy ? H - (swap ? c.x : c.y) - ly : swap ? c.x : c.y; let whole = false;
+    const F = await waves(await bytes(o.file), F => {
+      const y = F.comps[0]; if (F.w !== W || F.h !== H || (swap && y.h !== y.v)) return null; const ex = fx ? x0 + lx : x0, ey = fy ? y0 + ly : y0; if (ex % y.h || ey % y.v) return null; whole = !(ex % F.mx) && !(ey % F.my);
+      const a = fx && whole ? ex / F.mx - Math.ceil(lx / F.mx) : Math.floor(x0 / F.mx), b = fy && whole ? ey / F.my - Math.ceil(ly / F.my) : Math.floor(y0 / F.my); return F.want = { x: a, y: b, w: Math.ceil((x0 + lx) / F.mx) - a, h: Math.ceil((y0 + ly) / F.my) - b };
+    }, cancelled); if (!F) return null; progress(0.4);
+    if (F.comps[0].h * F.comps[0].v > 1 && Math.min(c.w, c.h) < 48) return null; // so small that the shared colour at the edges would count
+    const n = F.comps.length, y = F.comps[0], sh = swap ? y.v : y.h, sv = swap ? y.h : y.v, qs = [y, F.comps[1] || y].map(k => { const t = new Array(64); for (let i = 0; i < 64; i++) { const p = NAT[i]; t[swap && whole ? (p & 7) * 8 + (p >> 3) : p] = k.q[i]; } return t; }), qt = whole ? qs : sh * sv > 1 ? ONES : FINER;
+    const run = async (j, part) => { // every block once: first to count, then to write
+      const cols = Math.ceil(c.w / (8 * sh)), rows = Math.ceil(c.h / (8 * sv)); let from = null; // where the shown part starts in the kept blocks
+      for (let r = 0; r < rows; r++) {
+        if (!whole) for (const [k, p] of F.comps.entries()) strip(p, k ? 1 : sh, k ? 1 : sv, r, cols, k ? sh : 1, k ? sv : 1);
+        for (let q = 0; q < cols; q++) for (let k = 0; k < n; k++) { const p = F.comps[k], h = k ? 1 : sh, v = k ? 1 : sv; for (let b = 0; b < v; b++) for (let a = 0; a < h; a++) { const bx = q * h + a, by = r * v + b; if (whole) { const u = swap ? by : bx, w = swap ? bx : by; const X = (F.want.x - F.win.x) * p.h, Y = (F.want.y - F.win.y) * p.v; j.keep(p.z, ((fy ? Y + F.want.h * p.v - 1 - w : Y + w) * p.bw + (fx ? X + F.want.w * p.h - 1 - u : X + u)) * 64, k, way); } else j.block(p.out, b * 8 * p.span + bx * 8, p.span, k, k ? 1 : 0); } }
+        if (!(r & 15)) { progress(0.4 + 0.5 * (part + r / rows) / 2); if (cancelled()) throw new Problem('cancelled'); await tick(); }
+      }
+    };
+    // way[i]: which number of the stored block belongs in place i of the new one, below 0 where its sign changes
+    const way = new Int8Array(64); if (whole) { const at = new Uint8Array(64); for (let i = 0; i < 64; i++) at[NAT[i]] = i; for (let i = 0; i < 64; i++) { const p = NAT[i], ky = p >> 3, kx = p & 7, u = swap ? ky : kx, v = swap ? kx : ky, s = (fx && u & 1 ? 1 : 0) ^ (fy && v & 1 ? 1 : 0), g = at[v * 8 + u]; way[i] = s ? -g - 1 : g; } }
+    // one row of groups as samples, upright, from the blocks they lie in; a row of stored blocks is worked out once and kept while it is needed
+    const pix = p => { if (p.pix) return; p.pix = new Map(); p.deq = new Float32Array(64); for (let i = 0; i < 64; i++) p.deq[i] = p.q[i]; };
+    const box = (p, bx, by) => { const id = by * p.bw + bx; let s = p.pix.get(id); if (s) return s; s = new Float32Array(64); const t = new Float32Array(64), f = new Float32Array(64), a = id * 64; for (let i = 0; i < 64; i++) f[NAT[i]] = p.z[a + i] * p.deq[i]; for (let v = 0; v < 8; v++) for (let u = 0; u < 8; u++) { const m = f[v * 8 + u]; if (m) for (let x = 0; x < 8; x++) t[v * 8 + x] += m * COS[u * 8 + x]; } for (let v = 0; v < 8; v++) for (let x = 0; x < 8; x++) { const m = t[v * 8 + x]; if (m) for (let y = 0; y < 8; y++) s[y * 8 + x] += m * COS[v * 8 + y]; } p.pix.set(id, s); return s; };
+    const strip = (p, h, v, r, cols, dx, dy) => { // dx, dy: how many picture samples one of these covers
+      pix(p); const span = p.span = cols * h * 8, high = v * 8, w = Math.ceil(c.w / dx), t = Math.ceil(c.h / dy), sx = (fx ? x0 + lx : x0) / (swap ? dy : dx), sy = (fy ? y0 + ly : y0) / (swap ? dx : dy), ox = F.win.x * p.h * 8, oy = F.win.y * p.v * 8, out = p.out ??= new Float32Array(span * high); const used = new Set();
+      for (let yy = 0; yy < high; yy++) { const Y = Math.min(r * high + yy, t - 1); for (let xx = 0; xx < span; xx++) { const X = Math.min(xx, w - 1), a = swap ? Y : X, b = swap ? X : Y, px = (fx ? sx - 1 - a : sx + a) - ox, py = (fy ? sy - 1 - b : sy + b) - oy, bx = Math.min(p.bw - 1, px >> 3), by = Math.min(p.bh - 1, py >> 3), id = by * p.bw + bx; if (id !== p.last) { p.at = box(p, bx, by); p.last = id; used.add(id); } out[yy * span + xx] = p.at[(py & 7) * 8 + (px & 7)]; } }
+      for (const id of p.pix.keys()) if (!used.has(id)) p.pix.delete(id);
+    };
+    const form = { qt, samp: [sh, sv], nc: n }, first = new Jpeg(c.w, c.h, 0, { ...form, count: true }); await run(first, 0); const tabs = first.tabs; if (!tabs) return null; const own = extra(c.w, c.h), j = new Jpeg(c.w, c.h, 0, { ...form, tabs, ...own, icc: o.icc0 }); await run(j, 1); const blob = j.end();
+    // the browser must see the same picture in the new file as in the cut, or it is not used: looked at in five places, pixel by pixel
+    let bare0 = blob; if (o.plain && o.icc) { const t = new Jpeg(c.w, c.h, 0, { ...form, tabs }); t.parts.push(...j.parts.slice(1)); bare0 = new Blob(t.parts, { type: 'image/jpeg' }); }
+    const m = await createImageBitmap(bare0), tw = Math.min(96, c.w), th = Math.min(96, c.h), eye = f => { const g = new OffscreenCanvas(tw, th).getContext('2d', { colorSpace: o.space, willReadFrequently: true }); f(g); return g.getImageData(0, 0, tw, th, { colorSpace: o.space }).data; }; let far = m.width === c.w && m.height === c.h ? 0 : 255;
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) { const dx = Math.floor((c.w - tw) * u), dy = Math.floor((c.h - th) * v), A = eye(g => paint(g, o, { x: c.x + dx, y: c.y + dy, w: tw, h: th }, tw, th)), B = eye(g => g.drawImage(m, -dx, -dy)); let s = 0; for (let i = 0; i < A.length; i++) s += Math.abs(A[i] - B[i]); far = Math.max(far, s / A.length); } m.close(); if (far > 4) { return null; }
+    progress(1); return { blob, w: c.w, h: c.h, whole };
   }
 
   /* ---------- writing PNG ---------- */
@@ -2227,8 +2309,11 @@ const Photo = (() => {
   }
 
   /* ---------- making the new picture ---------- */
-  const BEST = 98;
-  const frame = (o, crop) => { if (!crop) return { x: 0, y: 0, w: o.w, h: o.h }; const x = Math.round(crop.x * o.w), y = Math.round(crop.y * o.h); return { x, y, w: Math.max(1, Math.min(o.w - x, Math.round(crop.w * o.w))), h: Math.max(1, Math.min(o.h - y, Math.round(crop.h * o.h))) }; };
+  const BEST = 98, FINER = [QY, QC].map(k => k.map(v => Math.max(1, Math.floor((v * 2 + 50) / 100)))), ONES = [QY, QC].map(k => k.map(() => 1)); // steps for a JPEG that is cut between its blocks: the finest there are where colour is kept as it was, for one sample in two or four; with every colour detail one setting below that, or the file would grow by half
+  function frame(o, crop) {
+    if (!crop) return { x: 0, y: 0, w: o.w, h: o.h }; const { swap, fx, fy } = TURN(o.exif?.turn), [h, v] = o.sub || [1, 1], put = (at, size, full, g, back) => { const off = back ? full % g : 0; let a = Math.round((at * full - off) / g) * g + off; if (a < 0) a += g; size = Math.max(1, Math.min(full, Math.round(size * full))); if (a + size > full) { a = Math.max(0, a - g); size = Math.min(size, full - a); } return [a, size, !((back ? full - a : a) % (8 * g))]; }; // where a JPEG keeps one colour sample for two pixels the cut starts on such a pair, at most one pixel away, so that the samples can stay as they are
+    const [x, w, kx] = put(crop.x, crop.w, o.w, swap ? v : h, swap ? fy : fx), [y, t, ky] = put(crop.y, crop.h, o.h, swap ? h : v, swap ? fx : fy); return { x, y, w, h: t, keeps: o.kind === 'jpeg' && kx && ky }; // keeps: the cut starts on the blocks of the file
+  }
   async function strips(o, c, w, h, use, { white, cancelled, progress, some = false }) { // hands over the finished pixels from top to bottom; `some`: about four strips spread over the height
     const rows = Math.max(16, Math.min(h, Math.floor(1.5e6 / w / 16) * 16)), cv = new OffscreenCanvas(w, rows), g = cv.getContext('2d', { colorSpace: o.space, willReadFrequently: true }), step = some ? Math.max(1, Math.round(h / rows / 4)) : 1;
     for (let y = 0; y < h; y += rows * step) { const n = Math.min(rows, h - y); if (white) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, rows); } else g.clearRect(0, 0, w, rows); paint(g, o, c, w, h, y); if (await use(g.getImageData(0, 0, w, n, { colorSpace: o.space }).data, n) === false) return false; progress?.((y + n) / h); if (cancelled?.()) throw new Problem('cancelled'); await tick(); } return true;
@@ -2245,6 +2330,7 @@ const Photo = (() => {
     if (out === 'png') { let clear = false; const may = ['png', 'webp', 'avif', 'gif', 'tiff', 'psd', 'svg', 'ico', 'tga', 'dds', 'jxl', 'heic'].includes(o.kind); if (may) await strips(o, c, c.w, c.h, d => { for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { clear = true; return false; } }, { cancelled }); const p = new Png(c.w, c.h, clear, extra(c.w, c.h)), own = clear && await exact(o, cancelled);
       if (own) { const rows = Math.max(1, Math.floor(4e6 / c.w)), b = new Uint8Array(own.buffer, own.byteOffset); for (let y = 0; y < c.h; y += rows) { const n = Math.min(rows, c.h - y), d = new Uint8Array(n * c.w * 4); for (let r = 0; r < n; r++) { const at = ((c.y + y + r) * o.w + c.x) * 4; d.set(b.subarray(at, at + c.w * 4), r * c.w * 4); } await p.push(d, n); progress((y + n) / c.h); if (cancelled()) throw new Problem('cancelled'); await tick(); } }
       else await strips(o, c, c.w, c.h, (d, n) => p.push(d, n), { cancelled, progress }); return { blob: await p.end(), w: c.w, h: c.h }; }
+    if (crop && o.kind === 'jpeg' && !o.rough) try { const r = await direct(o, c, extra, { progress, cancelled }); if (r && (!limit || r.blob.size <= limit)) return r; } catch (e) { if (e?.code === 'cancelled') throw e; console.warn("direct", String(e)); }
     const once = async (q, k, round, half = true) => { const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k)), first = new Jpeg(w, h, q, { half, count: true }); await strips(o, c, w, h, (d, n) => first.push(d, n), { white: true, cancelled, some: true }); // a first look counts what the picture holds, so that the codes fit it
       const j = new Jpeg(w, h, q, { half, tabs: first.tabs, ...extra(w, h) }), ok = await strips(o, c, w, h, (d, n) => { j.push(d, n); return !(limit && j.total > limit * (half ? 1.6 : 1)); }, { white: true, cancelled, progress: v => progress(limit ? Math.min(0.98, (round + v) / (round < 9 ? 9 : 18)) : v) }); return { blob: ok ? j.end() : null, w, h, q, fine: first.fine }; };
     const top = await once(BEST, 1, 0, false); if (!limit || (top.blob && top.blob.size <= limit)) return top; const low = top.fine >= 5 ? 70 : 86; let k = 1, round = 1, best = null, lo = 0, hi = BEST, q = Math.max(84, low); // the best quality that fits; smaller only when the quality would become poor
@@ -2420,7 +2506,7 @@ const Photo = (() => {
     if (first) { show(first); scrollTo(0, 0); }
   }
   // bytes for each pixel, from a few small pieces, so the size can be told before the work is done
-  async function guessPhoto(o) { const est = {}, w = Math.min(1, 200 / o.w), ht = Math.min(1, 200 / o.h); for (const out of ['jpeg', 'png']) { let n = 0, px = 0; for (const [x, y] of [[.25, .3], [.7, .35], [.45, .65], [.2, .8]]) { const r = await Photo.make({ ...o, exif: null, icc: null }, { out, crop: { x: Math.min(x, 1 - w), y: Math.min(y, 1 - ht), w, h: ht } }); n += r.blob.size - (out === 'jpeg' ? 620 : 70); px += r.w * r.h; } est[out] = n / px; } return est; }
+  async function guessPhoto(o) { const est = {}, w = Math.min(1, 200 / o.w), ht = Math.min(1, 200 / o.h); for (const out of ['jpeg', 'png']) { let n = 0, px = 0; for (const [x, y] of [[.25, .3], [.7, .35], [.45, .65], [.2, .8]]) { const r = await Photo.make({ ...o, rough: true, exif: null, icc: null }, { out, crop: { x: Math.min(x, 1 - w), y: Math.min(y, 1 - ht), w, h: ht } }); n += r.blob.size - (out === 'jpeg' ? 620 : 70); px += r.w * r.h; } est[out] = n / px; } return est; }
 
   /* ---------- the crop frame over the picture; box is kept as parts of the shown picture, 0 to 1 ---------- */
   function cropper(stage, size, box, changed) {
@@ -2534,7 +2620,7 @@ const Photo = (() => {
     const learn = w => { const k = JSON.stringify([w.crop, w.limit > 0]); if (k === tried || c.busy) return; clearTimeout(trial); trial = setTimeout(async () => { if (c.gone || c.busy) return; tried = k; try { if (await Engine.probe(o, w) && !c.gone && !c.busy && !c.done) refresh(); } catch (e) { console.warn('probe', e); } }, 600); };
     function refresh() {
       marks(); const w = wish(); c.line?.(!!w.limit || isSound()); const  was = mb(src.size), whole = size && dims(size.w, size.h); let ok = true;
-      if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = src.est[w.out] * f.w * f.h; put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
+      if (photo) { const f = Photo.frame(o, w.crop), to = dims(f.w, f.h); put(L, OUTS[w.out][0], o.label === OUTS[w.out][0] ? '' : 'จาก ' + o.label); put(P, to, to !== whole ? 'จาก ' + whole : ''); const n = f.w * f.h * (w.out !== 'jpeg' || o.kind !== 'jpeg' || !w.crop ? src.est[w.out] : f.keeps ? o.file.size / o.w / o.h : src.est.jpeg * 1.1); put(B, !w.make ? was : w.limit && w.limit < n * 1.1 ? 'ไม่เกิน ' + mb(w.limit) : '~' + mb(n), w.make ? 'จาก ' + was : ''); }
       else if (isSound()) { put(L, clock(w.to - w.from), w.cut ? clock(w.from) + ' ถึง ' + clock(w.to) : ''); put(P, sound0 ? khz(w.kbps && w.out !== 'wav' && w.out !== 'flac' ? Math.min(a0.rate, 48000) : a0.rate) : 'ไม่มีภาพ', sound0 ? (OUTS[w.out][0] === o.label ? chans(a0.ch) : 'จาก ' + o.label) : ''); put(B, w.make ? '~' + mb(soundBytes(w)) : was, w.make ? 'จาก ' + was : ''); }
       else {
         const start = w.cut && !w.enc ? Engine.cutStart(o, w.from) : w.from; put(L, clock(w.to - start), w.cut ? clock(start) + ' ถึง ' + clock(w.to) : ''); // without re-encoding the file starts on a full picture, so show the real range
