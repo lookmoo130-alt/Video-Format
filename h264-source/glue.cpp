@@ -33,6 +33,22 @@ API int enc_picture(uint8_t *d, double ms, int key, int id) { /* bytes made, wit
   for (int k = 0; k < i.iLayerNum; k++) { SLayerBSInfo &l = i.sLayerInfo[k]; int n = 0; for (int j = 0; j < l.iNalCount; j++) n += l.pNalLengthInByte[j]; if (len + n > cap) out = (uint8_t *)realloc(out, cap = (len + n) * 3 / 2); memcpy(out + len, l.pBsBuf, n); len += n; }
   return len;
 }
+/* one plane made smaller: Lanczos with three lobes, first the columns, then the rows. shift: how far colour sits to the left */
+#include <math.h>
+struct Taps { int n; int *at; float *w; };
+static Taps taps(int m, float k, float shift) {
+  float wide = 3 * (k > 1 ? k : 1); Taps t; t.n = (int)ceilf(wide) * 2 + 1; t.at = (int *)malloc(m * sizeof(int)); t.w = (float *)malloc(m * t.n * sizeof(float));
+  for (int i = 0; i < m; i++) { float c = (i + 0.5f + shift) * k - 0.5f - shift, sum = 0, *w = t.w + i * t.n; int a = (int)floorf(c) - (int)ceilf(wide) + 1; t.at[i] = a; for (int j = 0; j < t.n; j++) { float x = fabsf((a + j - c) / (k > 1 ? k : 1)), p = (float)M_PI * x; w[j] = x < 1e-6f ? 1 : x >= 3 ? 0 : 3 * sinf(p) * sinf(p / 3) / (p * p); sum += w[j]; } for (int j = 0; j < t.n; j++) w[j] /= sum; } return t;
+}
+API void shrink(const uint8_t *s, int sw, int sh, uint8_t *d, int dw, int dh, float shift) {
+  Taps X = taps(dw, sw / (float)dw, shift), Y = taps(dh, sh / (float)dh, 0); int pad = X.n + 8; float *row = (float *)malloc((sw + 2 * pad) * sizeof(float)), *r = row + pad;
+  for (int y = 0; y < dh; y++) {
+    memset(r, 0, sw * sizeof(float)); for (int j = 0; j < Y.n; j++) { int q = Y.at[y] + j; q = q < 0 ? 0 : q >= sh ? sh - 1 : q; const uint8_t *a = s + q * sw; const float w = Y.w[y * Y.n + j]; for (int x = 0; x < sw; x++) r[x] += a[x] * w; }
+    for (int x = 1; x <= pad; x++) { r[-x] = r[0]; r[sw - 1 + x] = r[sw - 1]; }
+    for (int x = 0; x < dw; x++) { const float *a = r + X.at[x], *w = X.w + x * X.n; float v = 0.5f; for (int j = 0; j < X.n; j++) v += a[j] * w[j]; d[y * dw + x] = v < 0 ? 0 : v > 255 ? 255 : (uint8_t)v; }
+  }
+  free(row); free(X.at); free(X.w); free(Y.at); free(Y.w);
+}
 API uint8_t *mem_new(int n) { return (uint8_t *)malloc(n); }
 API void mem_free(void *p) { free(p); }
 #ifndef __EMSCRIPTEN__
