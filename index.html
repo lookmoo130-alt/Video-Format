@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261230222001">
+<meta name="build" content="20261231062107">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -61,6 +61,7 @@ button:disabled{opacity:.5;cursor:default}
 .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--blueink)}
 .veil{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:10px}.veil i{position:absolute;box-shadow:0 0 0 9999px #000a}
 .crop{position:absolute;box-shadow:0 0 0 2px #fff,0 0 0 3px #0008;cursor:move;touch-action:none}
+.settle .crop,.settle .veil i{transition:left .18s ease-out,top .18s ease-out,width .18s ease-out,height .18s ease-out}@media (prefers-reduced-motion:reduce){.settle .crop,.settle .veil i{transition:none}}
 .crop b{position:absolute;width:44px;height:44px;touch-action:none}.crop b::after{content:"";position:absolute;width:22px;height:22px;border:5px solid #fff;filter:drop-shadow(0 0 1px #000)}
 .crop b:nth-child(1){left:-8px;top:-8px;cursor:nwse-resize}.crop b:nth-child(1)::after{left:6px;top:6px;border-width:5px 0 0 5px}
 .crop b:nth-child(2){right:-8px;top:-8px;cursor:nesw-resize}.crop b:nth-child(2)::after{right:6px;top:6px;border-width:5px 5px 0 0}
@@ -2254,6 +2255,11 @@ const Photo = (() => {
     }
     if (!F || (!prog && seen < F.comps.length)) return null; for (const c of F.comps) if (!(c.q = qt[c.tq])) return null; const [, u, v] = F.comps; return u && u.q.some((n, i) => n !== v.q[i]) ? null : F;
   }
+  // where a crop of this JPEG can start without any loss: every `step` pixels from `off`, in the picture as shown. Null for the kinds that direct() leaves to the canvas
+  async function grid(o) {
+    if (o.kind !== 'jpeg') return null; const { swap, fx, fy } = TURN(o.exif?.turn); let g = null;
+    try { await waves(await bytes(o.file, 0, Math.min(o.file.size, 4e6)), F => { const y = F.comps[0]; if ((swap ? F.h : F.w) === o.w && (swap ? F.w : F.h) === o.h && !(swap && y.h !== y.v)) { const w = 8 * (swap ? y.v : y.h), h = 8 * (swap ? y.h : y.v); g = { x: { step: w, off: (swap ? fy : fx) ? o.w % w : 0 }, y: { step: h, off: (swap ? fx : fy) ? o.h % h : 0 } }; } return null; }, () => false); } catch { return null; } return g;
+  }
   const TURN = t => ({ swap: t > 4, fx: [2, 3, 7, 8].includes(t), fy: [3, 4, 6, 7].includes(t) }); // how the upright picture lies in the file: sides changed over, and which way each side of the stored picture runs
   // A cut that starts on a group of blocks keeps the very numbers of the file. Any other cut is drawn again from the waves, with the colour samples
   // left where they are and nothing rounded in between, in finer steps than the file has. Null: the way over the canvas has to do.
@@ -2339,7 +2345,7 @@ const Photo = (() => {
     for (hi = 0, q = low + 4; round < 18; round++) { const r = await once(q, k, round); if (r.blob && r.blob.size <= limit) { best = r; lo = q; if (!hi && q >= 96) break; } else hi = q; if (hi && !lo && q <= 62) { k *= r.blob ? Math.max(0.4, Math.min(0.9, Math.sqrt(limit / r.blob.size))) : 0.6; hi = 0; q = 78; if (c.w * k < 40) break; continue; } if (lo && (hi || 97) - lo < 2) break; q = Math.round(lo ? ((hi || 97) + lo) / 2 : Math.max(60, hi - 14)); }
     if (!best) throw new Problem('limit-small'); return best;
   }
-  return { sniff, open, still, make, frame, LABEL, writeExif, readExif, rawExif, spaceOf, P3 };
+  return { sniff, open, still, make, frame, grid, LABEL, writeExif, readExif, rawExif, spaceOf, P3 };
 })();
 
 </script>
@@ -2488,7 +2494,7 @@ const Photo = (() => {
         try { await Work.run(mine, async () => {
           let most = 0; const hooks = { cancelled: gone, progress: p => { if (mine.dead) return; p = clamp(p, 0, 1); Work.move(mine, p); p = most = Math.max(most, p); bar.style.width = p * 100 + '%'; text.textContent = c.mark.textContent = Math.floor(p * 100) + '%'; } }, base = file.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'file', src = { file, size: file.size }, kind = file.size ? await Photo.sniff(file) : null;
           const ready = () => { box.remove(); c.mark.textContent = ''; }, back = () => show(cur && clips.includes(cur) ? cur : c);
-          if (kind) { const o = await Photo.open(file, kind, hooks); if (gone()) return o.drop(); c.drops.push(o.drop); const est = await guessPhoto(o); if (gone()) return; ready(); editor(c, 'photo', o, base, { ...src, est, same: kind === 'jpeg' ? 'jpeg' : kind === 'png' ? 'png' : null, named: kind === 'jpeg' ? ends(file.name, 'jpg', 'jpeg') : ends(file.name, 'png') }); return back(); }
+          if (kind) { const o = await Photo.open(file, kind, hooks); if (gone()) return o.drop(); c.drops.push(o.drop); const est = await guessPhoto(o); o.net = await Photo.grid(o); if (gone()) return; ready(); editor(c, 'photo', o, base, { ...src, est, same: kind === 'jpeg' ? 'jpeg' : kind === 'png' ? 'png' : null, named: kind === 'jpeg' ? ends(file.name, 'jpg', 'jpeg') : ends(file.name, 'png') }); return back(); }
           const r = await Engine.open(file, hooks); if (gone()) { r.outputs.forEach(o => o.drop?.()); r.sound?.drop(); return; }
           if (r.sound) { const s = r.sound; c.drops.push(s.drop); ready(); const f = /^mov/.test(s.format) && s.codec === 'aac' ? 'm4a' : s.format === 'mp3' && s.codec === 'mp3' ? 'mp3' : s.format === 'flac' ? 'flac' : s.format === 'wav' && /^pcm/.test(s.codec) ? 'wav' : null; editor(c, 'sound', s, base, { ...src, same: f, named: ends(file.name, f) }); return back(); }
           for (const o of r.outputs) if (KEEP_BIG && !o.raw && !o.same && o.blob.size > SHARE_MAX) { const z = Engine.shown(o); c.key = await remember(o, { name: base + (r.outputs.length > 1 ? '_' + (r.outputs.indexOf(o) + 1) : '') + '.mp4', mode: 'video', opened: 1, r: z.w / z.h, figs: [['ความยาว', clock(o.seconds), ''], ['ภาพ', z.w + '×' + z.h, two(CODEC[o.codec], RATE(o))], ['ขนาดไฟล์', mb(o.blob.size), 'จาก ' + mb(file.size)]] }, hooks); }
@@ -2509,26 +2515,34 @@ const Photo = (() => {
   async function guessPhoto(o) { const est = {}, w = Math.min(1, 200 / o.w), ht = Math.min(1, 200 / o.h); for (const out of ['jpeg', 'png']) { let n = 0, px = 0; for (const [x, y] of [[.25, .3], [.7, .35], [.45, .65], [.2, .8]]) { const r = await Photo.make({ ...o, rough: true, exif: null, icc: null }, { out, crop: { x: Math.min(x, 1 - w), y: Math.min(y, 1 - ht), w, h: ht } }); n += r.blob.size - (out === 'jpeg' ? 620 : 70); px += r.w * r.h; } est[out] = n / px; } return est; }
 
   /* ---------- the crop frame over the picture; box is kept as parts of the shown picture, 0 to 1 ---------- */
-  function cropper(stage, size, box, changed) {
-    const { w: W, h: H } = size; let ratio = 0;
+  // `net` tells where a JPEG can be cut without loss, or null. The frame follows the finger freely and settles when it is let go; `aim` is where it was left, and what comes out is the settled one all along.
+  function cropper(stage, size, box, changed, net = () => null) {
+    const { w: W, h: H } = size; let ratio = 0, aim = { ...box }, out = { ...box }, stay = false, kept = false, calm = 0;
     const shade = h('i'), veil = h('div', { className: 'veil', hidden: true }, shade), frame = h('div', { className: 'crop', tabIndex: 0, hidden: true, aria: { role: 'group', label: 'กรอบครอป ใช้ปุ่มลูกศรเลื่อน กด Shift ค้างเพื่อปรับขนาด' } }, h('b'), h('b'), h('b'), h('b')); stage.append(veil, frame);
     const least = () => { const a = stage.getBoundingClientRect(); return [Math.min(1, Math.max(64 / W, 60 / (a.width || 400))), Math.min(1, Math.max(64 / H, 60 / (a.height || 400)))]; };
-    const draw = () => { for (const e of [shade, frame]) Object.assign(e.style, { left: box.x * 100 + '%', top: box.y * 100 + '%', width: box.w * 100 + '%', height: box.h * 100 + '%' }); changed(); };
+    const land = (b, stay) => { // the left and top edge go to the nearest line of the net; the frame moves with them, or its other two edges stay when one corner of a free shape was dragged
+      const n = net(); if (!n || (b.w >= 0.995 && b.h >= 0.995)) return { ...b }; let cut = false;
+      const side = (at, len, full, { step, off }) => { const p = Math.round(at * full), z = Math.min(full, p + Math.max(1, Math.round(len * full))); let a = Math.max(off, Math.round((p - off) / step) * step + off); if (z - a < 48 && a - step >= off) a -= step; const e = stay ? z : Math.min(full, a + z - p); if (e - a !== z - p) cut = true; return [a, Math.max(1, e - a)]; };
+      let [x, w] = side(b.x, b.w, W, n.x), [y, t] = side(b.y, b.h, H, n.y); if (ratio && cut) { if (w > t * ratio) w = Math.max(1, Math.round(t * ratio)); else t = Math.max(1, Math.round(w / ratio)); } return { x: x / W, y: y / H, w: w / W, h: t / H };
+    };
+    const draw = () => { out = land(box, stay); for (const e of [shade, frame]) Object.assign(e.style, { left: box.x * 100 + '%', top: box.y * 100 + '%', width: box.w * 100 + '%', height: box.h * 100 + '%' }); changed(); };
+    const settle = () => { aim = { ...box }; kept = stay; out = land(box, stay); stay = false; if (['x', 'y', 'w', 'h'].every(k => Math.abs(out[k] - box[k]) < 1e-9)) return; stage.classList.add('settle'); clearTimeout(calm); calm = setTimeout(() => stage.classList.remove('settle'), 220); Object.assign(box, out); draw(); };
     const sized = (w, ht, right, bottom) => { // the corner opposite to the one held stays put
       const [minW, minH] = least(), fx = right ? box.x : box.x + box.w, fy = bottom ? box.y : box.y + box.h, mw = right ? 1 - fx : fx, mh = bottom ? 1 - fy : fy; w = clamp(w, Math.min(minW, mw), mw); ht = clamp(ht, Math.min(minH, mh), mh);
       if (ratio) { ht = w * W / H / ratio; if (ht > mh) { ht = mh; w = ht * H * ratio / W; } }
       Object.assign(box, { w, h: ht, x: right ? fx : fx - w, y: bottom ? fy : fy - ht });
     };
     frame.onpointerdown = e => {
-      e.preventDefault(); frame.focus({ preventScroll: true }); const i = [...frame.children].indexOf(e.target), a = stage.getBoundingClientRect(), s = { ...box }, x0 = e.clientX, y0 = e.clientY; frame.setPointerCapture(e.pointerId);
-      frame.onpointermove = m => { const dx = (m.clientX - x0) / a.width, dy = (m.clientY - y0) / a.height; if (i < 0) { box.x = clamp(s.x + dx, 0, 1 - s.w); box.y = clamp(s.y + dy, 0, 1 - s.h); } else { Object.assign(box, s); sized(s.w + (i % 2 ? dx : -dx), s.h + (i > 1 ? dy : -dy), i % 2 === 1, i > 1); } draw(); };
-      frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = null; };
+      e.preventDefault(); frame.focus({ preventScroll: true }); stage.classList.remove('settle'); const i = [...frame.children].indexOf(e.target), a = stage.getBoundingClientRect(), s = { ...box }, x0 = e.clientX, y0 = e.clientY; frame.setPointerCapture(e.pointerId); let moved = false;
+      frame.onpointermove = m => { const dx = (m.clientX - x0) / a.width, dy = (m.clientY - y0) / a.height; moved ||= !!(dx || dy); if (!moved) return; stay = i >= 0 && !ratio; if (i < 0) { box.x = clamp(s.x + dx, 0, 1 - s.w); box.y = clamp(s.y + dy, 0, 1 - s.h); } else { Object.assign(box, s); sized(s.w + (i % 2 ? dx : -dx), s.h + (i > 1 ? dy : -dy), i % 2 === 1, i > 1); } draw(); };
+      frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = null; if (moved) settle(); moved = false; };
     };
-    frame.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); if (e.shiftKey) sized(box.w + d[0] * 0.01, box.h + d[1] * 0.01, true, true); else { box.x = clamp(box.x + d[0] * 0.01, 0, 1 - box.w); box.y = clamp(box.y + d[1] * 0.01, 0, 1 - box.h); } draw(); };
-    return r => { // null: the whole picture, 0: any shape, otherwise width over height
+    frame.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); const n = net(), sx = Math.max(0.01, n ? n.x.step / W : 0), sy = Math.max(0.01, n ? n.y.step / H : 0); if (e.shiftKey) sized(box.w + d[0] * 0.01, box.h + d[1] * 0.01, true, true); else { box.x = clamp(box.x + d[0] * sx, 0, 1 - box.w); box.y = clamp(box.y + d[1] * sy, 0, 1 - box.h); } draw(); settle(); };
+    const set = r => { // null: the whole picture, 0: any shape, otherwise width over height
       veil.hidden = frame.hidden = r == null; stage.classList.toggle('cropping', r != null); if (r == null) return changed(); ratio = r;
-      if (r) { let w = 1, ht = W / H / r; if (ht > 1) { ht = 1; w = H * r / W; } Object.assign(box, { w, h: ht, x: (1 - w) / 2, y: (1 - ht) / 2 }); } draw();
+      if (r) { let w = 1, ht = W / H / r; if (ht > 1) { ht = 1; w = H * r / W; } Object.assign(box, { w, h: ht, x: (1 - w) / 2, y: (1 - ht) / 2 }); } aim = { ...box }; kept = false; Object.assign(box, land(box)); draw();
     };
+    set.now = () => ({ ...out }); set.again = () => { if (frame.hidden) return; Object.assign(box, land(aim, kept)); draw(); }; return set;
   }
 
   /* ---------- one file: picture or sound, what to cut, what to make, what comes out, one button ---------- */
@@ -2584,15 +2598,15 @@ const Photo = (() => {
 
     // choices
     const pick = (list, on, label) => { const g = h('div', { className: 'seg', aria: { role: 'group', label } }); g.fill = list => { g.replaceChildren(...list.map(([t, v]) => { const b = h('button', { type: 'button', textContent: t, aria: { pressed: 'false' } }); b.v = v; b.onclick = () => on(v); return b; })); }; g.fill(list); g.mark = v => { for (const b of g.children) if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.v === v)); }; return g; }, row = (t, ...k) => h('div', { className: 'row' }, h('p', { textContent: t }), ...k);
-    const kinds = pick(outs.map(k => [video0 && k !== 'mp4' ? 'เสียง ' + OUTS[k][0] : OUTS[k][0], k]), v => { S.out = v; if (isSound() && !keepRate(v)) S.rate ||= 320; else if (isSound()) S.rate = 0; tune(); refresh(); }, 'ชนิดไฟล์'), kindRow = outs.length > 1 ? row('ชนิดไฟล์', kinds) : null, isSound = () => !photo && S.out !== 'mp4';
-    const setCrop = size ? cropper(stage, size, box, () => refresh()) : null, ratios = size ? pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }, 'ครอป') : null; ratios?.mark(null); const cropRow = size ? row('ครอป', ratios) : null;
+    const kinds = pick(outs.map(k => [video0 && k !== 'mp4' ? 'เสียง ' + OUTS[k][0] : OUTS[k][0], k]), v => { S.out = v; if (photo) setCrop.again(); if (isSound() && !keepRate(v)) S.rate ||= 320; else if (isSound()) S.rate = 0; tune(); refresh(); }, 'ชนิดไฟล์'), kindRow = outs.length > 1 ? row('ชนิดไฟล์', kinds) : null, isSound = () => !photo && S.out !== 'mp4';
+    const setCrop = size ? cropper(stage, size, box, () => refresh(), () => photo && S.out === 'jpeg' ? o.net : null) : null, ratios = size ? pick([['เต็ม', null], ['อิสระ', 0], ['16:9', 16 / 9], ['4:3', 4 / 3], ['1:1', 1], ['9:16', 9 / 16]], v => { S.ratio = v; ratios.mark(v); setCrop(v); }, 'ครอป') : null; ratios?.mark(null); const cropRow = size ? row('ครอป', ratios) : null;
     const rates = pick([], v => { S.rate = v; S.rated = true; rates.mark(v); refresh(); }, 'คุณภาพเสียง'), rateRow = row('คุณภาพเสียง', rates);
     const now = photo ? size.w * size.h * 1.2 : video0 && o.raw ? src.size : video0 ? o.blob.size : 0, capsFor = n => (photo ? [5, 2, 1] : [100, 60, 30, 10]).filter(v => v * 1e6 < n).slice(0, 3); let caps = capsFor(now); const memo = photo ? 'photo-cap' : 'clip-cap'; let last = photo ? 1 : 60; try { last = +localStorage.getItem(memo) || last; } catch { }
     const own = h('input', { type: 'number', id: id + 'mb', min: photo ? 0.05 : 1, max: 4000, step: 'any', inputMode: photo ? 'decimal' : 'numeric', placeholder: String(last), aria: { label: 'ขนาดไฟล์ไม่เกินกี่ MB' } }), ownBox = h('label', { htmlFor: id + 'mb' }, own, ' MB');
     const sizes = pick([['ไม่จำกัด', 0], ...caps.map(v => [v + ' MB', v])], v => { own.value = ''; setCap(v); }, 'ขนาดไฟล์ไม่เกิน'); if (photo) sizes.firstChild.textContent = 'ชัดที่สุด'; sizes.append(ownBox); sizes.mark(0);
     const offer = n => { const l = capsFor(n); if (l.join() === caps.join() || document.activeElement === own) return; caps = l; sizes.fill([['ไม่จำกัด', 0], ...caps.map(v => [v + ' MB', v])]); sizes.append(ownBox); if (S.cap && own.value === '' && !caps.includes(S.cap)) own.value = S.cap; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : S.cap); }; // pictures made again can come out larger than the source, and the sizes on offer go by that
     const setCap = c.setCap = v => { S.cap = v; const typed = own.value !== ''; ownBox.classList.toggle('on', typed); sizes.mark(typed ? NaN : v); refresh(); }; own.oninput = () => { const v = clamp(photo ? Math.round(+own.value * 100) / 100 || 0 : Math.round(+own.value) || 0, 0, 4000); if (v) try { localStorage.setItem(memo, v); } catch { } setCap(v); };
-    c.take = t => { if (outs.includes(t.out)) S.out = t.out; const own0 = !photo && keepRate(S.out); S.rate = own0 && !t.rated ? 0 : t.rate || (own0 ? 0 : 320); S.rated = !!t.rated; /* a rate nobody chose must not make sound again that this file can keep */ own.value = t.cap && !caps.includes(t.cap) ? t.cap : ''; tune(); setCap(t.cap); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกไฟล์', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.mode === mode && k.take?.(S));
+    c.take = t => { if (outs.includes(t.out)) S.out = t.out; const own0 = !photo && keepRate(S.out); S.rate = own0 && !t.rated ? 0 : t.rate || (own0 ? 0 : 320); S.rated = !!t.rated; /* a rate nobody chose must not make sound again that this file can keep */ own.value = t.cap && !caps.includes(t.cap) ? t.cap : ''; if (photo) setCrop.again(); tune(); setCap(t.cap); }; const every = h('button', { type: 'button', className: 'link', textContent: 'ใช้กับทุกไฟล์', hidden: true }); every.onclick = () => clips.forEach(k => k !== c && k.mode === mode && k.take?.(S));
     const sizeRow = size ? h('div', { className: 'row' }, h('p', { textContent: 'ขนาดไฟล์' }), sizes) : null, avc = h('input', { type: 'checkbox', id: id + 'avc' }); avc.onchange = () => { S.avc = avc.checked; refresh(); };
     const avcRow = video0 && o.codec === 'h265' ? h('label', { className: 'tick', htmlFor: id + 'avc' }, avc, 'แปลงเป็น H.264') : null, cant = h('p', { className: 'quiet', hidden: true, textContent: 'เครื่องนี้ครอปและลดขนาดคลิปนี้ไม่ได้' }); let weak = false;
     function tune() { // shows the choices that go with the chosen kind of file
@@ -2606,7 +2620,7 @@ const Photo = (() => {
     const sound = (a, b) => o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, (b - a) / Math.max(0.1, x.times.length / 90000)), 0);
     const soundPart = (a, b) => { const x = o.list[1]; return x.track.bytes * Math.min(1, (b - a) / Math.max(0.1, x.times.length / 90000)); };
     const wish = () => {
-      const cut = !photo && (S.from > 0.05 || S.to < long - 0.05), from = cut ? S.from : 0, to = cut ? S.to : long, crop = size && !isSound() && S.ratio != null && (box.w < 0.995 || box.h < 0.995) ? { ...box } : null, limit = S.out === 'png' || isSound() ? 0 : S.cap * 1e6, w = { cut, from, to, crop, out: S.out };
+      const cut = !photo && (S.from > 0.05 || S.to < long - 0.05), from = cut ? S.from : 0, to = cut ? S.to : long, crop = size && !isSound() && S.ratio != null && (box.w < 0.995 || box.h < 0.995) ? setCrop.now() : null, limit = S.out === 'png' || isSound() ? 0 : S.cap * 1e6, w = { cut, from, to, crop, out: S.out };
       if (photo) { const plain = src.same === S.out && !crop && (!limit || src.size <= limit); return { ...w, limit, make: !plain }; }
       if (isSound()) { const rate = S.out === 'mp3' || S.out === 'm4a' ? S.rate : 0, plain = sound0 && src.same === S.out && !rate && !cut; return { ...w, limit: 0, kbps: rate, make: !plain }; }
       const enc0 = !!(crop || o.raw || S.avc), over = !!limit && (enc0 ? !(guess(from, to, crop) < limit * 0.8) : (cut ? Engine.cutBytes(o, from, to) : o.blob.size) > limit - 2000); // already small enough: no reason to touch the pictures
