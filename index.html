@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>แปลงไฟล์</title>
-<meta name="build" content="20261231062107">
+<meta name="build" content="20261231090417">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="แปลงไฟล์">
@@ -1463,15 +1463,16 @@ const Engine = (() => {
     // whole pixels, in twos because colour is stored once for every two: then nothing has to be blended
     const span = (at, len, all) => { const top = all & ~1, a = Math.max(0, Math.min(top - 16, Math.round(at * all / 2) * 2)); return [a, Math.max(Math.min(16, top), Math.min(top - a, Math.round((at + len) * all / 2) * 2 - a))]; }, [x0, w0] = span(r[0], r[2], o.w), [y0, h0] = span(r[1], r[3], o.h); return { x: x0, y: y0, w: w0, h: h0 };
   }
+  const TWICE = 1.9; // bits a clip that is drawn again may take when nobody set a size, against what the source spent on the same part
   function plan(o, { from = 0, to = o.seconds, crop = null, limit = 0, rate = 0, coarse = false } = {}) {
     if (limit) o = lean(o);
     const secs = Math.max(0.1, to - from), box = cropBox(o, crop), fps = Math.max(1, Math.min(240, (rateOf(o).fps || o.fps) * ((o.weave || o.list[0].track.weave) === 2 ? 2 : 1))), v = o.list[0], src = v.track.bytes * 8 / (v.times.total / v.times.scale);
-    const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, area = box.w * box.h * fps, like = src * share * ({ h265: 1.7, vp9: 1.8, av1: 2 }[o.codec] || 1), good = Math.min(120e6, limit ? Math.max(like * 1.2, area * 0.1, 1e6) : Math.max(like * 2.5, area * 0.35, 2e6));
+    const share = Math.min(1, box.w * box.h / (o.w * o.h)) ** 0.75, area = box.w * box.h * fps, like = src * share * ({ h265: 1.7, vp9: 1.8, av1: 2 }[o.codec] || 1), good = Math.min(120e6, limit ? Math.max(like * 1.2, area * 0.1, 1e6) : Math.max(like * 2.5, area * 0.2, 2e6));
     let thin = 0, sound = o.list.slice(1).reduce((s, x) => s + x.track.bytes * Math.min(1, secs / Math.max(0.1, x.times.length / HZ)) + 8 * secs * x.times.scale / 1024, 0);
     if (limit && o.list.length > 2 && sound > limit * 0.3) { const k = o.list.length - 1, kbps = Math.max(48, Math.min(192, Math.floor(limit * 0.3 * 8 / secs / k / 1000))), least = k * secs * (kbps * 125 + 400); if (least < sound * 0.9) { thin = kbps; sound = least; } } // several sounds must not leave the pictures without room
     const room = limit ? (limit * 0.95 - sound - Subs.weigh(o.subs, o.t0 + from * HZ, o.t0 + to * HZ) - 20000 - 16 * secs * fps) * 8 / secs : Infinity;
     if (!rate && !coarse && !Soft.noPen && box.w * box.h <= 9437184 && Math.min(box.w, box.h) >= 16 && area * secs <= 1.2e11 && !(room < area * 0.25)) { // drawn as finely as an eye can tell, unless that would grow out of all proportion
-      const each = v.track.tried?.[key(box)] ?? v.track.tried?.last ?? Math.min(2, 0.9 * (like / area / 0.25) ** 0.4), cap = limit ? room * 0.97 : Math.min(Math.max(like * 4, area * 0.35), Math.max(1.6e10, src * secs * 2.5) / secs), worst = limit ? 30 : 18, floor = o.depth > 8 ? FINE - 2 : FINE /* pictures brought down from 10 or 12 bits carry a fine pattern in place of the steps in between; at 8 the encoder rubs part of it out and the bands come back */, q = Math.max(floor, Math.min(worst, FINE + Math.log(each * area / cap) / -Math.log(STEP)));
+      const seen = (limit ? v.track.tried : v.track.tuned) || v.track.tried, each = seen?.[key(box)] ?? seen?.last ?? Math.min(2, 0.9 * (like / area / 0.25) ** 0.4), cap = limit ? room * 0.97 : Math.min(Math.max(like * TWICE, o.depth > 8 ? area * 0.1 : 0 /* smooth skies in 10 bits take little room and need it, see floor */), Math.max(1.6e10, src * secs * 2.5) / secs), worst = limit ? 30 : 18 + 4 * (o.depth > 8 ? 0 : Math.max(0, Math.min(1, (0.05 - like / area) / 0.02))) /* a source that spent little has little to lose */, floor = o.depth > 8 ? FINE - 2 : FINE /* pictures brought down from 10 or 12 bits carry a fine pattern in place of the steps in between; drawn coarser than 10 the encoder rubs it out and a sky shows bands */, q = Math.max(floor, Math.min(worst, FINE + Math.log(each * area / cap) / -Math.log(STEP)));
       return { secs, box, fps, bitrate: Math.round(each * area * STEP ** (q - FINE)), thin, w: box.w, h: box.h, small: false, poor: false, tight: q > 18, fine: { cap: cap * secs, worst, floor, each: each * box.w * box.h } };
     }
     const bitrate = Math.round(rate || Math.min(good, room)); let scale = 1;
@@ -1480,20 +1481,25 @@ const Engine = (() => {
   }
   const configs = p => { const mb = Math.ceil(p.w / 16) * Math.ceil(p.h / 16), level = LEVELS.find(l => mb <= l[1] && mb * p.fps <= l[2] && p.bitrate <= l[3])?.[0] ?? 62; return ['6400', '4d00', '42e0'].map(k => ({ codec: 'avc1.' + k + hex(level), width: p.w, height: p.h, framerate: p.fps, bitrate: p.bitrate, avc: { format: 'avc' }, latencyMode: 'quality' })); };
   const key = b => [b.x, b.y, b.w, b.h].join();
+  // the ones right after a full picture often hardly differ from it, so a dozen go by first
   // draws a few pictures of the clip to learn how much room this part of it takes; the page asks for it to tell the size beforehand
   async function probe(o, w = {}) {
-    const t = o.list[0].track; let p = plan(o, w); if (!p.fine || t.tried?.[key(p.box)]) return false; const x = await woven(o); p = plan(o, w); if (!p.fine) return false;
-    const v = x.list[0], times = times90(x), { from = 0, to = o.seconds } = w, l = await Soft.line('h264'), cutter = new Cutter(p.box, p.w, p.h), group = Math.min(60, p.fps * 2); let sum = 0, n = 0;
+    const t = o.list[0].track; let p = plan(o, w); const done = () => (w.limit ? t.tried : t.tuned)?.[key(p.box)]; if (!p.fine || done()) return false; const x = await woven(o); p = plan(o, w); if (!p.fine) return false;
+    const v = x.list[0], times = times90(x), { from = 0, to = o.seconds } = w, l = await Soft.line('h264'), cutter = new Cutter(p.box, p.w, p.h), group = Math.min(60, p.fps * 2); let sum = 0, near = 0, n = 0;
     try {
-      if ((await l.call('open', { w: p.w, h: p.h, fps: p.fps, qp: FINE, color: [1, 1, 1], full: false })).bad) return false; const seen = new Set();
+      const draw = async (got, qp) => { // bits a pixel takes at this quantizer
+        if ((await l.call('open', { w: p.w, h: p.h, fps: p.fps, qp, color: [1, 1, 1], full: false })).bad) return 0; const z = []; for (let k = 0; k < got.length && got[k]; k++) z.push((await l.call('picture', { data: got[k], ms: k * 33, key: !k, no: 0 })).data.length);
+        return z.length < 3 ? 0 : (z[0] + z.slice(1).reduce((a, b) => a + b, 0) / (z.length - 1) * (group - 1)) / group * 8 / (p.w * p.h);
+      }, seen = new Set();
       for (const part of [0.15, 0.5, 0.85]) {
-        const at = lastKey(v, times, (from + (to - from) * part) * HZ); if (seen.has(at)) continue; seen.add(at); const got = []; let failed = null, jobs = Promise.resolve();
-        const dec = videoDecoder(x, { error: e => { failed ??= e; }, output: f => { if (got.length < 6 && f.visibleRect?.width >= (o.w & ~1) && /^(I420|NV12)(P1[02])?$/.test(f.format || '')) { const i = got.push(0) - 1; jobs = jobs.then(async () => { got[i] = (await cutter.planes(f)).data; }).catch(e => { failed ??= e; }).finally(() => f.close()); } else f.close(); } });
-        try { dec.configure(decoderConfig(x, true)); for (let i = at; i < Math.min(times.length, at + 12) && !failed; i++) dec.decode(new EncodedVideoChunk({ type: v.track.key[i] ? 'key' : 'delta', timestamp: i, data: await read(o.blob, o.base + v.at[i], o.base + v.at[i] + v.track.size[i]) })); await dec.flush(); await jobs; } catch { } finally { if (dec.state !== 'closed') dec.close(); }
-        const z = []; for (let k = 0; k < got.length && got[k]; k++) z.push((await l.call('picture', { data: got[k], ms: k * 33, key: !k, no: 0 })).data.length); if (z.length < 3) continue; const later = z.slice(1).reduce((a, b) => a + b, 0) / (z.length - 1); sum += (z[0] + later * (group - 1)) / group * 8 / (p.w * p.h); n++;
+        const at = lastKey(v, times, (from + (to - from) * part) * HZ); if (seen.has(at)) continue; seen.add(at); const got = [], skip = x.soft ? 0 : Math.max(0, Math.min(12, times.length - at - 8)); let failed = null, passed = 0, jobs = Promise.resolve();
+        const dec = videoDecoder(x, { error: e => { failed ??= e; }, output: f => { if (passed++ >= skip && got.length < 6 && f.visibleRect?.width >= (o.w & ~1) && /^(I420|NV12)(P1[02])?$/.test(f.format || '')) { const i = got.push(0) - 1; jobs = jobs.then(async () => { got[i] = (await cutter.planes(f)).data; }).catch(e => { failed ??= e; }).finally(() => f.close()); } else f.close(); } });
+        try { dec.configure(decoderConfig(x, true)); for (let i = at; i < Math.min(times.length, at + skip + 12) && !failed; i++) dec.decode(new EncodedVideoChunk({ type: v.track.key[i] ? 'key' : 'delta', timestamp: i, data: await read(o.blob, o.base + v.at[i], o.base + v.at[i] + v.track.size[i]) })); await dec.flush(); await jobs; } catch { } finally { if (dec.state !== 'closed') dec.close(); }
+        const each = await draw(got, FINE); if (!each) continue; sum += each; n++; if (w.limit) continue;
+        const q = Math.round(Math.max(p.fine.floor, Math.min(p.fine.worst, FINE + Math.log(sum / n * p.w * p.h * p.fps * p.secs / p.fine.cap) / -Math.log(STEP)))); near += q === FINE ? each : (await draw(got, q)) * STEP ** (FINE - q); // noise does not shrink the way a rule of thumb has it, so the look is repeated as coarse as the clip will be drawn
       }
     } finally { l.end(); }
-    if (!n) return false; t.tried = { ...t.tried, last: sum / n, [key(p.box)]: sum / n }; return true;
+    if (!n) return false; t.tried = { ...t.tried, last: sum / n, [key(p.box)]: sum / n }; if (!w.limit && near) t.tuned = { ...t.tuned, last: near / n, [key(p.box)]: near / n }; return true;
   }
   const stepOf = o => Math.round(1e6 / (rateOf(o).fps || o.fps) / 2); // microseconds from one half of an interlaced picture to the other
   const decoderConfig = (o, whole) => { const t = o.list[0].track; return o.soft ? { soft: o.weave === 1 || (whole && o.weave) ? { ...o.soft, weave: o.weave, tff: o.tff, step: stepOf(o) } : o.soft, a: o.w, b: o.h } : COPY.includes(t.codec) ? { codec: codecString(t), codedWidth: o.w, codedHeight: o.h, description: confOf(t) } : { codec: t.name, codedWidth: o.w, codedHeight: o.h }; };
